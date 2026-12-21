@@ -1726,6 +1726,11 @@ function autoFrame() {
 	// FRAME BUILDING & PACK LOADING
 	// ----------------------------------------------------------------
 	
+	// Pride options have their own builder (see the end of this file)
+	if (autoPrideFrame(frame, colors)) {
+		return;
+	}
+
 	// Get frame config and build the frame
 	const config = getFrameTypeConfig(frame);
 	if (config) {
@@ -1741,4 +1746,315 @@ function autoFrame() {
 			autoFramePack = packFrame;
 		}
 	}
+}
+
+// ============================================================================
+// PRIDE FRAMES
+// ============================================================================
+// The Pride options build their frames directly (they mix Pride images with the
+// card's colors), so they bypass the frame-type config above.
+
+var PRIDE_AUTO_FRAMES = ['PrideRegular', 'PrideBorderless', 'PrideBorderlessAlt', 'PrideBorderlessColorTitle', 'PrideBorderlessAltColorTitle', 'PrideBorderlessColorTitleMargin', 'PrideBorderlessAltColorTitleMargin', 'PrideBorderlessAltColorTitlePrideBorder'];
+
+// Returns true when `frame` is a Pride option and has been handled.
+function autoPrideFrame(frame, colors) {
+	if (!PRIDE_AUTO_FRAMES.includes(frame)) {
+		return false;
+	}
+	var mana = card.text.mana.text;
+	var type = card.text.type.text;
+	var pack;
+	if (frame == 'PrideRegular') {
+		pack = 'PrideRegular';
+		autoPrideRegularFrame(colors, mana, type, card.text.pt ? card.text.pt.text : '');
+	} else {
+		var prideAlt = frame.includes('Alt');
+		var prideColoredTitle = frame.includes('ColorTitle');
+		var prideBorder = frame.endsWith('PrideBorder'); // Pride border + Pride margin
+		var prideMargin = frame.endsWith('Margin') ? 'regular' : (prideBorder ? 'pride' : false);
+		// type line width in pixels for these options (Borderless (Alt) layout only)
+		var prideTypeWidth = ['PrideBorderlessAlt', 'PrideBorderlessAltColorTitle', 'PrideBorderlessAltColorTitleMargin', 'PrideBorderlessAltColorTitlePrideBorder'].includes(frame) ? 1425 : null;
+		if (type.includes('Planeswalker')) {
+			// keep the tall layout if the user chose it, otherwise use the regular borderless one
+			pack = card.version == 'planeswalkerTallBorderless' ? 'PridePlaneswalkerTallBorderless' : 'PridePlaneswalkerBorderless';
+			autoPridePlaneswalkerFrame(colors, mana, type, pack, prideColoredTitle, prideMargin, prideBorder);
+		} else {
+			pack = prideAlt ? 'PrideBorderlessAlt' : 'PrideBorderless';
+			// borderless tokens (short text box) for the Alt Colored Title options with a margin
+			if (prideAlt && prideColoredTitle && prideMargin && /\btoken\b/i.test(card.text.type.text)) {
+				pack = 'PrideTokenBorderless';
+			}
+			// a planeswalker layout has no power/toughness box; it is read again after switching layouts
+			autoPrideBorderlessFrame(colors, mana, type, card.text.pt ? card.text.pt.text : '', prideAlt, prideColoredTitle, pack, prideMargin, prideBorder, prideTypeWidth);
+		}
+	}
+	if (autoFramePack != pack) {
+		loadScript('/js/frames/pack' + pack + '.js');
+		autoFramePack = pack;
+	}
+	return true;
+}
+
+function isAutoFrameNyx(type_line) {
+	type_line = type_line.toLowerCase();
+	return type_line.includes('enchantment creature') || type_line.includes('enchantment artifact') || (document.querySelector('#autoframe-always-nyx').checked && type_line.includes('enchantment'));
+}
+var prideInnerCrownNyx = {name:'Pride Inner Crown (Nyx)', src:'/img/frames/m15/innerCrowns/m15InnerCrownPrideNyx.png', masks:[], bounds:{x:0.164, y:0.0239, width:0.672, height:0.0239}};
+// Pride Regular: Pride (or Pride Nyx) frame, Pride P/T box and Pride legend crown.
+async function autoPrideRegularFrame(colors, mana_cost, type_line, power) {
+	var frames = card.frames.filter(frame => frame.name.includes('Extension'));
+
+	//clear the draggable frames
+	card.frames = [];
+	document.querySelector('#frame-list').innerHTML = null;
+
+	var nyx = isAutoFrameNyx(type_line);
+
+	// Set frames (top layer first)
+	if (type_line.includes('Legendary')) {
+		if (nyx) {
+			frames.push(Object.assign({}, prideInnerCrownNyx));
+		}
+		frames.push({name:'Pride Legend Crown', src:'/img/frames/m15/crowns/m15CrownPride.png', masks:[], bounds:{x:0.0274, y:0.0191, width:0.9454, height:0.1667}});
+		frames.push({name:'Legend Crown Border Cover', src:'/img/black.png', masks:[], bounds:{x:0.0394, y:0.0277, width:0.9214, height:0.0177}});
+	}
+	if (power) {
+		frames.push({name:'Pride Power/Toughness', src:'/img/frames/m15/custom/m15PTPride.png', masks:[], bounds:{x:0.7573, y:0.8848, width:0.188, height:0.0733}});
+	}
+	if (nyx) {
+		frames.push({name:'Pride Nyx Frame', src:'/img/frames/m15/custom/m15PrideNyx.png', masks:[]});
+	} else {
+		frames.push({name:'Pride Frame', src:'/img/frames/m15/custom/m15Pride.png', masks:[]});
+	}
+
+	card.frames = frames;
+	card.frames.reverse();
+	await card.frames.forEach(item => addFrame([], item));
+	card.frames.reverse();
+}
+// Pride Borderless / Borderless (Alt). With coloredTitle, the title bar and legend crown
+// follow the card's colors while everything else (pinline included) stays Pride.
+// Loads a frame pack and runs its "Load Frame Version", so the card layout (text boxes,
+// planeswalker abilities, ...) matches the frames the Pride auto frames are about to add.
+function loadPrideFrameVersion(pack) {
+	autoFramePack = pack; // autoFrame() must not load the pack a second time
+	// loadFramePack() would also start a layout reload of its own when "Auto load frame version"
+	// is on; nothing could wait for that one, so it is switched off while the pack loads
+	var autoLoad = localStorage.getItem('autoLoadFrameVersion');
+	localStorage.setItem('autoLoadFrameVersion', 'false');
+	return new Promise(resolve => {
+		var script = document.createElement('script');
+		script.src = '/js/frames/pack' + pack + '.js';
+		script.onload = async () => {
+			localStorage.setItem('autoLoadFrameVersion', autoLoad);
+			await document.querySelector('#loadFrameVersion').onclick();
+			resolve();
+		};
+		script.onerror = () => {
+			localStorage.setItem('autoLoadFrameVersion', autoLoad);
+			resolve();
+		};
+		document.head.appendChild(script);
+	});
+}
+// Pride borderless planeswalkers (Borderless or Tall Borderless layout). With coloredTitle,
+// the title bar follows the card's colors and the pinline stays Pride.
+// Turns on the 1/8th inch margin (what "Load Frame Version" does in the margin packs) and adds
+// the regular Borderless Extension. Loading a card layout turns margins off again, so this runs
+// after any layout switch.
+var prideBorderlessExtension = {name:'Borderless Extension', src:'/img/frames/margins/borderlessBorderExtension.png', masks:[], bounds:{x:-0.044, y:-1/35, width:1.088, height:37/35}};
+async function prideEnableMargin() {
+	if (card.margins) {
+		return;
+	}
+	if (typeof loadMarginVersion == 'function') {
+		await loadMarginVersion();
+		return;
+	}
+	// same steps as loadMarginVersion (defined by the margin frame groups, which may not be loaded)
+	await resetCardIrregularities({canvas:[getStandardWidth(), getStandardHeight(), 0.044, 1/35], resetOthers:false});
+	card.margins = true;
+	var changedArtBounds = false;
+	if (card.artBounds.width == 1) { card.artBounds.width += 0.044; changedArtBounds = true; }
+	if (card.artBounds.x == 0) { card.artBounds.x = -0.044; card.artBounds.width += 0.044; changedArtBounds = true; }
+	if (card.artBounds.height == 1) { card.artBounds.height += 1/35; changedArtBounds = true; }
+	if (card.artBounds.y == 0) { card.artBounds.y = -1/35; card.artBounds.height += 1/35; changedArtBounds = true; }
+	if (changedArtBounds) { autoFitArt(); }
+	if (card.version.includes('planeswalker') && typeof planeswalkerEdited == 'function') { planeswalkerEdited(); }
+	drawTextBuffer();
+	drawFrames();
+	bottomInfoEdited();
+	watermarkEdited();
+	drawNewGuidelines();
+}
+var pridePrideBorderlessExtension = {name:'Pride Borderless Extension', src:'/img/frames/margins/prideBorderlessBorderExtension.png', masks:[], bounds:{x:-0.044, y:-1/35, width:1.088, height:37/35}};
+// margin: 'pride' adds the Pride Borderless Extension, anything else the regular Borderless Extension.
+// The two replace each other, so switching between options doesn't stack them.
+function prideAddExtension(frames, margin) {
+	var wanted = margin == 'pride' ? pridePrideBorderlessExtension : prideBorderlessExtension;
+	var other = margin == 'pride' ? prideBorderlessExtension : pridePrideBorderlessExtension;
+	var index = frames.findIndex(frame => frame.name == other.name && frame.src.includes(other.src));
+	if (index != -1) {
+		frames.splice(index, 1);
+	}
+	if (!frames.some(frame => frame.name == wanted.name)) {
+		frames.push(Object.assign({}, wanted));
+	}
+}
+// Borderless (Alt) layout: default type line width, and the one some Pride options use (in pixels)
+var prideAltTypeWidthDefault = 0.8292;
+function prideSetTypeWidth(typeWidth) {
+	if (!card.text.type || !['borderless', 'prideTokenBorderless'].includes(card.version)) {
+		return;
+	}
+	if (typeWidth) {
+		card.text.type.width = typeWidth / card.width;
+	} else if (Math.abs(card.text.type.width - 1425 / card.width) < 0.0001) {
+		// undo the width an earlier Pride option set
+		card.text.type.width = prideAltTypeWidthDefault;
+	}
+	drawTextBuffer();
+}
+async function autoPridePlaneswalkerFrame(colors, mana_cost, type_line, pack, coloredTitle, margin, prideBorder) {
+	var version = pack == 'PridePlaneswalkerTallBorderless' ? 'planeswalkerTallBorderless' : 'planeswalkerBorderless';
+	// with "Auto load frame version" on, a pack that loads later reloads the layout and turns the
+	// margin off again, so for the margin options the pack is loaded (and awaited) here first
+	if (card.version != version || (margin && autoFramePack != pack)) {
+		await loadPrideFrameVersion(pack);
+	}
+	if (margin) {
+		await prideEnableMargin();
+	}
+	var frames = card.frames.filter(frame => frame.name.includes('Extension'));
+	if (margin) {
+		prideAddExtension(frames, margin);
+	}
+
+	//clear the draggable frames
+	card.frames = [];
+	document.querySelector('#frame-list').innerHTML = null;
+
+	var tall = version == 'planeswalkerTallBorderless';
+	var folder = tall ? '/img/frames/planeswalker/tallBorderless/' : '/img/frames/planeswalker/borderless/';
+	var prideSrc = folder + 'pride.png';
+	var prideBaseSrc = prideBorder ? folder + 'pridePrideBorder.png' : prideSrc;
+	var prideBaseName = prideBorder ? 'Pride Frame (Pride Border)' : 'Pride Frame';
+
+	if (coloredTitle) {
+		var properties = cardFrameProperties(colors, mana_cost, type_line, '', 'Borderless');
+		var titleMask = {src:'/img/frames/planeswalker/regular/planeswalkerMaskTitle.png', name:'Title'};
+		var pinlineMask = tall ? {src:'/img/frames/planeswalker/tall/planeswalkerTallMaskPinline.png', name:'Pinline'} : {src:'/img/frames/planeswalker/regular/planeswalkerMaskPinline.png', name:'Pinline'};
+		var letter = properties.typeTitle.toUpperCase();
+		letter = (letter.length > 1) ? (letter == 'ML' ? 'M' : letter[0]) : letter;
+		if (!tall && letter == 'C') {
+			letter = 'A'; // the Borderless planeswalker pack has no colorless frame
+		}
+		var frameNames = {'W':'White', 'U':'Blue', 'B':'Black', 'R':'Red', 'G':'Green', 'M':'Multicolored', 'A':'Artifact', 'L':'Land', 'C':'Colorless'};
+		// top layer first: Pride pinline over the colored title, which replaces the Pride title bar
+		frames.push({name:'Pride Frame', src:prideSrc, masks:[pinlineMask]});
+		frames.push({name:frameNames[letter] + ' Frame', src:folder + letter.toLowerCase() + '.png', masks:[titleMask]});
+		frames.push({name:'Title Cutout', src:'/img/black.png', masks:[titleMask], erase:true});
+	}
+	frames.push({name:prideBaseName, src:prideBaseSrc, masks:[]});
+
+	card.frames = frames;
+	card.frames.reverse();
+	await card.frames.forEach(item => addFrame([], item));
+	card.frames.reverse();
+}
+async function autoPrideBorderlessFrame(colors, mana_cost, type_line, power, alt, coloredTitle, pack, margin, prideBorder, typeWidth) {
+	// coming from a planeswalker: switch back to the borderless card layout first
+	// with "Auto load frame version" on, a pack that loads later reloads the layout and turns the
+	// margin off again, so for the margin options the pack is loaded (and awaited) here first
+	// (the type width is set the same way: a later layout reload would reset it)
+	var token = pack == 'PrideTokenBorderless';
+	if (card.version.includes('planeswalker') || token != (card.version == 'prideTokenBorderless') || ((margin || typeWidth) && autoFramePack != pack)) {
+		await loadPrideFrameVersion(pack);
+		power = card.text.pt ? card.text.pt.text : '';
+	}
+	if (margin) {
+		await prideEnableMargin();
+	}
+	var frames = card.frames.filter(frame => frame.name.includes('Extension'));
+	if (margin) {
+		prideAddExtension(frames, margin);
+	}
+
+	//clear the draggable frames
+	card.frames = [];
+	document.querySelector('#frame-list').innerHTML = null;
+
+	var properties = cardFrameProperties(colors, mana_cost, type_line, power, 'Borderless');
+	var folder = alt ? '/img/frames/m15/borderless/' : '/img/frames/m15/genericShowcase/';
+	var prideSrc = folder + 'm15GenericShowcaseFramePride.png';
+	var prideBaseSrc = prideBorder ? folder + 'm15GenericShowcaseFramePridePrideBorder.png' : prideSrc;
+	if (token) {
+		prideSrc = '/img/frames/m15/borderless/prideToken/pride.png';
+		prideBaseSrc = prideBorder ? '/img/frames/m15/borderless/prideToken/pridePrideBorder.png' : prideSrc;
+	}
+	var prideBaseName = prideBorder ? 'Pride Frame (Pride Border)' : 'Pride Frame';
+	var titleMask = {src:'/img/frames/m15/regular/m15MaskTitle.png', name:'Title'};
+	var pinlineMask = {src:'/img/frames/m15/genericShowcase/m15GenericShowcaseMaskPinline.png', name:'Pinline'};
+	if (token) {
+		pinlineMask = {src:'/img/frames/m15/borderless/prideToken/maskPinline.png', name:'Pinline'};
+	}
+
+	// Set frames (top layer first)
+	if (type_line.includes('Legendary')) {
+		if (isAutoFrameNyx(type_line)) {
+			frames.push(Object.assign({}, prideInnerCrownNyx));
+		}
+		frames.push({name:'Pride Legend Crown (Floating)', src:'/img/frames/m15/crowns/m15CrownPrideFloating.png', masks:[], bounds:{x:0.0307, y:0.0191, width:0.9387, height:0.1024}});
+		frames.push({name:'Legend Crown Outline', src:'/img/frames/m15/crowns/m15CrownFloatingOutline.png', masks:[], bounds:{x:0.028, y:0.0172, width:0.944, height:0.1062}});
+		// on borderless frames the cover erases the frame under the crown (as the app's own Borderless auto frame does);
+		// drawn normally it would leave a black band behind the crown
+		var crownBorderCover = makeBorderlessFrameByLetter(properties.pinline, 'Crown Border Cover', false);
+		crownBorderCover.erase = true;
+		frames.push(crownBorderCover);
+	}
+	var frameNames = {'W':'White', 'U':'Blue', 'B':'Black', 'R':'Red', 'G':'Green', 'M':'Multicolored', 'A':'Artifact', 'L':'Land', 'C':'Colorless', 'V':'Vehicle'};
+	if (properties.pt) {
+		var altPTBounds = {x:1146/1500, y:1861/2100, width:274/1500, height:140/2100};
+		var ptBounds = {x:0.7573, y:0.8848, width:0.188, height:0.0733};
+		if (!coloredTitle) {
+			if (alt) {
+				frames.push({name:'Pride Power/Toughness', src:'/img/frames/m15/borderless/pt/pride.png', masks:[], bounds:altPTBounds});
+			} else {
+				frames.push({name:'Pride Power/Toughness', src:'/img/frames/m15/nickname/m15NicknamePTPride.png', masks:[], bounds:ptBounds});
+			}
+		} else {
+			var ptLetter = properties.pt.toUpperCase();
+			ptLetter = (ptLetter.length > 1) ? (ptLetter == 'ML' ? 'M' : ptLetter[0]) : ptLetter;
+			if (alt) {
+				// Borderless (Alt) P/T boxes exist for W U B R G M A L C V
+				frames.push({name:frameNames[ptLetter] + ' Power/Toughness', src:'/img/frames/m15/borderless/pt/' + ptLetter.toLowerCase() + '.png', masks:[], bounds:altPTBounds});
+			} else {
+				// Borderless P/T boxes (the Nickname set) exist for W U B R G M A C
+				if (ptLetter == 'L') { ptLetter = 'C'; }
+				if (ptLetter == 'V') { ptLetter = 'A'; }
+				frames.push({name:frameNames[ptLetter] + ' Power/Toughness', src:'/img/frames/m15/nickname/m15NicknamePT' + ptLetter + '.png', masks:[], bounds:ptBounds});
+			}
+		}
+	}
+	if (coloredTitle) {
+		// keep the Pride pinline on top of the colored title bar
+		frames.push({name:'Pride Frame', src:prideSrc, masks:[pinlineMask]});
+		var letter = properties.typeTitle.toUpperCase();
+		letter = (letter.length > 1) ? (letter == 'ML' ? 'M' : letter[0]) : letter;
+		if (!alt && letter == 'C') {
+			letter = 'A'; // the Borderless pack has no colorless frame
+		}
+		frames.push({name:frameNames[letter] + ' Frame', src:folder + 'm15GenericShowcaseFrame' + letter + '.png', masks:[titleMask]});
+		// clear the Pride title bar first so the translucent bars don't blend
+		frames.push({name:'Title Cutout', src:'/img/black.png', masks:[titleMask], erase:true});
+	}
+	frames.push({name:prideBaseName, src:prideBaseSrc, masks:[]});
+	if (alt) {
+		prideSetTypeWidth(typeWidth);
+	}
+
+	card.frames = frames;
+	card.frames.reverse();
+	await card.frames.forEach(item => addFrame([], item));
+	card.frames.reverse();
 }

@@ -23,6 +23,9 @@ availableFrames = [
 	{name:'Colorless Power/Toughness', src:'/img/frames/m15/regular/m15PTC.png', bounds:bounds},
 	{name:'Vehicle Power/Toughness', src:'/img/frames/m15/regular/m15PTV.png', bounds:bounds},
 	{name:'Midnight Frame', src:'/img/frames/m15/custom/m15Midnight.png', masks:masks},
+	{name:'Pride Frame', src:'/img/frames/m15/custom/m15Pride.png', masks:masks},
+	{name:'Pride Frame (Pride Border)', src:'/img/frames/m15/custom/m15PridePrideBorder.png', masks:masks},
+	{name:'Pride Power/Toughness', src:'/img/frames/m15/custom/m15PTPride.png', bounds:bounds},
 	{name:'PT Inner Fill', src:'/img/frames/m15/custom/m15CustomPTInnerFill.png', bounds:{x:0.79, y:0.8977, width:0.1414, height:0.04}}
 ];
 //disables/enables the "Load Frame Version" button

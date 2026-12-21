@@ -22,6 +22,13 @@ class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=DIRECTORY, **kwargs)
 
+    def end_headers(self):
+        # Make the browser re-check files on every load so edited frame packs
+        # and images show up without clearing the browser cache. Unchanged files
+        # still come back as a quick "304 Not Modified".
+        self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
+
 """
 START APP
 """

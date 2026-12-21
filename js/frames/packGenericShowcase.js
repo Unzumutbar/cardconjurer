@@ -11,6 +11,8 @@ availableFrames = [
 	{name:'Multicolored Frame', src:'/img/frames/m15/genericShowcase/m15GenericShowcaseFrameM.png', masks:masks},
 	{name:'Artifact Frame', src:'/img/frames/m15/genericShowcase/m15GenericShowcaseFrameA.png', masks:masks},
 	{name:'Land Frame', src:'/img/frames/m15/genericShowcase/m15GenericShowcaseFrameL.png', masks:masks},
+	{name:'Pride Frame', src:'/img/frames/m15/genericShowcase/m15GenericShowcaseFramePride.png', masks:masks},
+	{name:'Pride Frame (Pride Border)', src:'/img/frames/m15/genericShowcase/m15GenericShowcaseFramePridePrideBorder.png', masks:masks},
 	{name:'White Power/Toughness', src:'/img/frames/m15/nickname/m15NicknamePTW.png', bounds:bounds},
 	{name:'Blue Power/Toughness', src:'/img/frames/m15/nickname/m15NicknamePTU.png', bounds:bounds},
 	{name:'Black Power/Toughness', src:'/img/frames/m15/nickname/m15NicknamePTB.png', bounds:bounds},
@@ -18,7 +20,8 @@ availableFrames = [
 	{name:'Green Power/Toughness', src:'/img/frames/m15/nickname/m15NicknamePTG.png', bounds:bounds},
 	{name:'Multicolored Power/Toughness', src:'/img/frames/m15/nickname/m15NicknamePTM.png', bounds:bounds},
 	{name:'Artifact Power/Toughness', src:'/img/frames/m15/nickname/m15NicknamePTA.png', bounds:bounds},
-	{name:'Colorless Power/Toughness', src:'/img/frames/m15/nickname/m15NicknamePTC.png', bounds:bounds}
+	{name:'Colorless Power/Toughness', src:'/img/frames/m15/nickname/m15NicknamePTC.png', bounds:bounds},
+	{name:'Pride Power/Toughness', src:'/img/frames/m15/nickname/m15NicknamePTPride.png', bounds:bounds}
 ];
 //disables/enables the "Load Frame Version" button
 document.querySelector('#loadFrameVersion').disabled = false;
