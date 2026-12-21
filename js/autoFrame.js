@@ -1781,12 +1781,8 @@ function autoPrideFrame(frame, colors) {
 		} else {
 			pack = prideAlt ? 'PrideBorderlessAlt' : 'PrideBorderless';
 			// borderless tokens and emblems (short text box) for the Alt Colored Title options with a margin
-			if (prideAlt && prideColoredTitle && prideMargin) {
-				if (/\bemblem\b/i.test(card.text.type.text)) {
-					pack = 'PrideEmblemBorderless';
-				} else if (/\btoken\b/i.test(card.text.type.text)) {
-					pack = 'PrideTokenBorderless';
-				}
+			if (prideAlt && prideColoredTitle && prideMargin && /\b(token|emblem)\b/i.test(card.text.type.text)) {
+				pack = 'PrideTokenBorderless';
 			}
 			// a planeswalker layout has no power/toughness box; it is read again after switching layouts
 			autoPrideBorderlessFrame(colors, mana, type, card.text.pt ? card.text.pt.text : '', prideAlt, prideColoredTitle, pack, prideMargin, prideBorder, prideTypeWidth);
@@ -1907,14 +1903,8 @@ function prideAddExtension(frames, margin) {
 }
 // Borderless (Alt) layout: default type line width, and the one some Pride options use (in pixels)
 var prideAltTypeWidthDefault = 0.8292;
-// Pride layouts with the short text box: pack -> card version and image folder
-var prideShortLayouts = {
-	PrideTokenBorderless: {version:'prideTokenBorderless', folder:'/img/frames/m15/borderless/prideToken/', name:'Pride Frame'},
-	PrideEmblemBorderless: {version:'prideEmblemBorderless', folder:'/img/frames/m15/borderless/prideEmblem/', name:'Pride Emblem Frame', panel:true}
-};
-var prideShortVersions = Object.values(prideShortLayouts).map(layout => layout.version);
 function prideSetTypeWidth(typeWidth) {
-	if (!card.text.type || !['borderless', ...prideShortVersions].includes(card.version)) {
+	if (!card.text.type || !['borderless', 'prideTokenBorderless'].includes(card.version)) {
 		return;
 	}
 	if (typeWidth) {
@@ -1977,9 +1967,8 @@ async function autoPrideBorderlessFrame(colors, mana_cost, type_line, power, alt
 	// with "Auto load frame version" on, a pack that loads later reloads the layout and turns the
 	// margin off again, so for the margin options the pack is loaded (and awaited) here first
 	// (the type width is set the same way: a later layout reload would reset it)
-	var shortLayout = prideShortLayouts[pack];
-	var layoutMismatch = shortLayout ? card.version != shortLayout.version : prideShortVersions.includes(card.version);
-	if (card.version.includes('planeswalker') || layoutMismatch || ((margin || typeWidth) && autoFramePack != pack)) {
+	var token = pack == 'PrideTokenBorderless';
+	if (card.version.includes('planeswalker') || token != (card.version == 'prideTokenBorderless') || ((margin || typeWidth) && autoFramePack != pack)) {
 		await loadPrideFrameVersion(pack);
 		power = card.text.pt ? card.text.pt.text : '';
 	}
@@ -1990,11 +1979,6 @@ async function autoPrideBorderlessFrame(colors, mana_cost, type_line, power, alt
 	if (margin) {
 		prideAddExtension(frames, margin);
 	}
-	// emblems: the Pride panel continues into the margin, since the art only fills the spark window
-	frames = frames.filter(frame => frame.name != 'Pride Emblem Extension');
-	if (margin && shortLayout && shortLayout.panel) {
-		frames.push({name:'Pride Emblem Extension', src:shortLayout.folder + 'margin.png', masks:[], bounds:{x:-0.044, y:-1/35, width:1.088, height:37/35}});
-	}
 
 	//clear the draggable frames
 	card.frames = [];
@@ -2004,15 +1988,14 @@ async function autoPrideBorderlessFrame(colors, mana_cost, type_line, power, alt
 	var folder = alt ? '/img/frames/m15/borderless/' : '/img/frames/m15/genericShowcase/';
 	var prideSrc = folder + 'm15GenericShowcaseFramePride.png';
 	var prideBaseSrc = prideBorder ? folder + 'm15GenericShowcaseFramePridePrideBorder.png' : prideSrc;
-	var prideBaseName = prideBorder ? 'Pride Frame (Pride Border)' : 'Pride Frame';
-	if (shortLayout) {
-		prideSrc = shortLayout.folder + 'pride.png';
-		prideBaseSrc = prideBorder ? shortLayout.folder + 'pridePrideBorder.png' : prideSrc;
-		prideBaseName = shortLayout.name + (prideBorder ? ' (Pride Border)' : '');
+	if (token) {
+		prideSrc = '/img/frames/m15/borderless/prideToken/pride.png';
+		prideBaseSrc = prideBorder ? '/img/frames/m15/borderless/prideToken/pridePrideBorder.png' : prideSrc;
 	}
+	var prideBaseName = prideBorder ? 'Pride Frame (Pride Border)' : 'Pride Frame';
 	var titleMask = {src:'/img/frames/m15/regular/m15MaskTitle.png', name:'Title'};
 	var pinlineMask = {src:'/img/frames/m15/genericShowcase/m15GenericShowcaseMaskPinline.png', name:'Pinline'};
-	if (shortLayout) {
+	if (token) {
 		pinlineMask = {src:'/img/frames/m15/borderless/prideToken/maskPinline.png', name:'Pinline'};
 	}
 
@@ -2062,10 +2045,6 @@ async function autoPrideBorderlessFrame(colors, mana_cost, type_line, power, alt
 			letter = 'A'; // the Borderless pack has no colorless frame
 		}
 		frames.push({name:frameNames[letter] + ' Frame', src:folder + 'm15GenericShowcaseFrame' + letter + '.png', masks:[titleMask]});
-		if (shortLayout && shortLayout.panel) {
-			// emblems: the art only fills the spark window, so the Pride panel goes back under the title
-			frames.push({name:'Pride Emblem Panel', src:shortLayout.folder + 'panel.png', masks:[titleMask]});
-		}
 		// clear the Pride title bar first so the translucent bars don't blend
 		frames.push({name:'Title Cutout', src:'/img/black.png', masks:[titleMask], erase:true});
 	}

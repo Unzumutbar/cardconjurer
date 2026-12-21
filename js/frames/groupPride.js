@@ -3,7 +3,6 @@ loadFramePacks([
 	{name:'Borderless', value:'PrideBorderless'},
 	{name:'Borderless (Alt)', value:'PrideBorderlessAlt'},
 	{name:'Token (Borderless, Short)', value:'PrideTokenBorderless'},
-	{name:'Emblem (Borderless, Short)', value:'PrideEmblemBorderless'},
 	{name:'Planeswalker (Borderless)', value:'PridePlaneswalkerBorderless'},
 	{name:'Planeswalker (Tall Borderless)', value:'PridePlaneswalkerTallBorderless'},
 	{name:'1/8th Inch Margins', value:'PrideMargin'}
