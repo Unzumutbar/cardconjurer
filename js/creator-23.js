@@ -2535,19 +2535,25 @@ function autoFitArt() {
 	artEdited();
 }
 
+//Offset from the art's origin (its top-left corner, which it rotates around) to its visual center
+function getArtCenterOffset() {
+	const zoom = document.querySelector('#art-zoom').value / 100;
+	const angle = Math.PI / 180 * document.querySelector('#art-rotate').value;
+	const halfWidth = art.width * zoom / 2;
+	const halfHeight = art.height * zoom / 2;
+	return {
+		x: halfWidth * Math.cos(angle) - halfHeight * Math.sin(angle),
+		y: halfWidth * Math.sin(angle) + halfHeight * Math.cos(angle)
+	};
+}
+
 function centerArtX() {
-	document.querySelector('#art-rotate').value = 0;
-	if (art.width / art.height > scaleWidth(card.artBounds.width) / scaleHeight(card.artBounds.height)) {
-		document.querySelector('#art-x').value = Math.round(scaleX(card.artBounds.x) - (document.querySelector('#art-zoom').value / 100 * art.width - scaleWidth(card.artBounds.width)) / 2 - scaleWidth(card.marginX));
-	} else {
-		document.querySelector('#art-x').value = Math.round(scaleX(card.artBounds.x) - scaleWidth(card.marginX));
-	}
+	document.querySelector('#art-x').value = Math.round(scaleX(card.artBounds.x) + scaleWidth(card.artBounds.width) / 2 - getArtCenterOffset().x - scaleWidth(card.marginX));
 	artEdited();
 }
 
 function centerArtY() {
-	document.querySelector('#art-rotate').value = 0;
-	document.querySelector('#art-y').value = Math.round(scaleY(card.artBounds.y) - (document.querySelector('#art-zoom').value / 100 * art.height - scaleHeight(card.artBounds.height)) / 2 - scaleHeight(card.marginY));
+	document.querySelector('#art-y').value = Math.round(scaleY(card.artBounds.y) + scaleHeight(card.artBounds.height) / 2 - getArtCenterOffset().y - scaleHeight(card.marginY));
 	artEdited();
 }
 
