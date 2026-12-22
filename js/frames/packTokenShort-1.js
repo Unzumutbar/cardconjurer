@@ -1,6 +1,11 @@
 //Create objects for common properties across available frames
 var masks = [{src:'/img/frames/token/short/m15MaskPinlineSuperShort.png', name:'Pinline'}, {src:'/img/frames/m15/regular/m15MaskTitle.png', name:'Title'}, {src:'/img/frames/token/short/m15MaskTypeShort.png', name:'Type'}, {src:'/img/frames/token/short/m15MaskRulesShort.png', name:'Rules'}, {src:'/img/frames/m15/regular/m15MaskBorder.png', name:'Border'}];
 var bounds = {x:0.7573, y:0.8848, width:0.188, height:0.0733};
+//color identity pips: the M15 pips moved down by the same 314px (of 2814) as the type line
+var ciPipFolder = '/img/frames/m15/ciPips/';
+var ciPipMasks = [{src:ciPipFolder + 'firstHalf.svg', name:'First Half'}, {src:ciPipFolder + 'secondHalf.svg', name:'Second Half'}, {src:ciPipFolder + 'firstThird.svg', name:'First Third'}, {src:ciPipFolder + 'secondThird.svg', name:'Second Third'}, {src:ciPipFolder + 'thirdThird.svg', name:'Third Third'}];
+var ciPipBounds = {x:0, y:314/2814, width:1, height:1};
+var ciPipOgBounds = {x:0, y:0, width:1, height:1};
 //defines available frames
 availableFrames = [
 	{name:'White Frame', src:'/img/frames/token/short/tokenFrameWShort.png', masks:masks},
@@ -19,7 +24,13 @@ availableFrames = [
 	{name:'Green Power/Toughness', src:'/img/frames/m15/regular/m15PTG.png', bounds:bounds},
 	{name:'Multicolored Power/Toughness', src:'/img/frames/m15/regular/m15PTM.png', bounds:bounds},
 	{name:'Artifact Power/Toughness', src:'/img/frames/m15/regular/m15PTA.png', bounds:bounds},
-	{name:'Colorless Power/Toughness', src:'/img/frames/m15/regular/m15PTC.png', bounds:bounds}
+	{name:'Colorless Power/Toughness', src:'/img/frames/m15/regular/m15PTC.png', bounds:bounds},
+	{name:'White Pip', src:ciPipFolder + 'w.svg', masks:ciPipMasks, bounds:ciPipBounds, ogBounds:ciPipOgBounds, complementary:22},
+	{name:'Blue Pip', src:ciPipFolder + 'u.svg', masks:ciPipMasks, bounds:ciPipBounds, ogBounds:ciPipOgBounds, complementary:22},
+	{name:'Black Pip', src:ciPipFolder + 'b.svg', masks:ciPipMasks, bounds:ciPipBounds, ogBounds:ciPipOgBounds, complementary:22},
+	{name:'Red Pip', src:ciPipFolder + 'r.svg', masks:ciPipMasks, bounds:ciPipBounds, ogBounds:ciPipOgBounds, complementary:22},
+	{name:'Green Pip', src:ciPipFolder + 'g.svg', masks:ciPipMasks, bounds:ciPipBounds, ogBounds:ciPipOgBounds, complementary:22},
+	{name:'Color Identity Pip Base', src:ciPipFolder + 'base.png', bounds:{x:0.0767, y:1931/2814, width:0.0467, height:0.0334}}
 ];
 //disables/enables the "Load Frame Version" button
 document.querySelector('#loadFrameVersion').disabled = false;
