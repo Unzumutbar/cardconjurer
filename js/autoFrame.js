@@ -1910,7 +1910,7 @@ function prideAddExtension(frames, margin) {
 // Borderless (Alt) layout: default type line width, and the one some Pride options use (in pixels)
 var prideAltTypeWidthDefault = 0.8292;
 function prideSetTypeWidth(typeWidth) {
-	if (!card.text.type || !['borderless', 'prideTokenBorderless'].includes(card.version)) {
+	if (!card.text.type || !['borderless', 'prideTokenBorderless', 'genericShowcase', 'tokenBorderlessShort', 'tokenShowcaseShort'].includes(card.version)) {
 		return;
 	}
 	if (typeWidth) {
@@ -2098,6 +2098,9 @@ async function autoBorderlessMarginBuild(colors, mana_cost, type_line, alt, toke
 		await loadPrideFrameVersion(pack);
 	}
 	await prideEnableMargin();
+	if (!planeswalker) {
+		prideSetTypeWidth(1425); // type line width in pixels
+	}
 
 	var power = card.text.pt ? card.text.pt.text : '';
 	var mana2Text = card.text.mana2 ? card.text.mana2.text : '';
