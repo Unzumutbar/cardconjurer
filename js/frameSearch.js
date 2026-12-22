@@ -199,6 +199,8 @@ const frameNames = new Map ([
 	['Borderless Textless Tokens', 'TokenTextlessBorderless'],
 	['Tall Tokens', 'TokenTall-1'],
 	['Short Tokens', 'TokenShort-1'],
+	['Short Tokens (Borderless)', 'TokenShowcaseShort'],
+	['Short Tokens (Borderless (Alt))', 'TokenBorderlessShort'],
 	['Monarch Token', 'TokenMonarch'],
 	['Marker Card', 'TokenMarker'],
 	['Initiative Token', 'TokenInitiative'],

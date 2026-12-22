@@ -1730,6 +1730,10 @@ function autoFrame() {
 	if (autoPrideFrame(frame, colors)) {
 		return;
 	}
+	// Borderless / Borderless (Alt) + 1/8th inch margin (see the end of this file)
+	if (autoBorderlessMarginFrame(frame, colors)) {
+		return;
+	}
 
 	// Get frame config and build the frame
 	const config = getFrameTypeConfig(frame);
@@ -1836,7 +1840,7 @@ async function autoPrideRegularFrame(colors, mana_cost, type_line, power) {
 // follow the card's colors while everything else (pinline included) stays Pride.
 // Loads a frame pack and runs its "Load Frame Version", so the card layout (text boxes,
 // planeswalker abilities, ...) matches the frames the Pride auto frames are about to add.
-function loadPrideFrameVersion(pack) {
+function loadPrideFrameVersion(pack, runVersion = true) {
 	autoFramePack = pack; // autoFrame() must not load the pack a second time
 	// loadFramePack() would also start a layout reload of its own when "Auto load frame version"
 	// is on; nothing could wait for that one, so it is switched off while the pack loads
@@ -1847,7 +1851,9 @@ function loadPrideFrameVersion(pack) {
 		script.src = '/js/frames/pack' + pack + '.js';
 		script.onload = async () => {
 			localStorage.setItem('autoLoadFrameVersion', autoLoad);
-			await document.querySelector('#loadFrameVersion').onclick();
+			if (runVersion) {
+				await document.querySelector('#loadFrameVersion').onclick();
+			}
 			resolve();
 		};
 		script.onerror = () => {
@@ -2053,6 +2059,93 @@ async function autoPrideBorderlessFrame(colors, mana_cost, type_line, power, alt
 		prideSetTypeWidth(typeWidth);
 	}
 
+	card.frames = frames;
+	card.frames.reverse();
+	await card.frames.forEach(item => addFrame([], item));
+	card.frames.reverse();
+}
+
+
+// ============================================================================
+// BORDERLESS + 1/8TH INCH MARGIN
+// ============================================================================
+// Borderless (Alt) and Borderless with the 1/8th inch margin and the Borderless Extension.
+// Tokens and emblems get the borderless token frame with the short text box.
+var BORDERLESS_MARGIN_AUTO_FRAMES = ['BorderlessMargin', 'GenericShowcaseMargin'];
+var borderlessMarginVersions = {Borderless:'borderless', GenericShowcase:'genericShowcase', TokenBorderlessShort:'tokenBorderlessShort', TokenShowcaseShort:'tokenShowcaseShort'};
+
+// Returns true when `frame` is one of these options and has been handled.
+function autoBorderlessMarginFrame(frame, colors) {
+	if (!BORDERLESS_MARGIN_AUTO_FRAMES.includes(frame)) {
+		return false;
+	}
+	var alt = frame == 'BorderlessMargin';
+	var type = card.text.type.text;
+	var planeswalker = type.includes('Planeswalker');
+	var token = !planeswalker && /\b(token|emblem)\b/i.test(type);
+	var pack = token ? (alt ? 'TokenBorderlessShort' : 'TokenShowcaseShort') : (alt ? 'Borderless' : 'GenericShowcase');
+	autoBorderlessMarginBuild(colors, card.text.mana.text, type, alt, token, planeswalker, pack);
+	return true;
+}
+
+async function autoBorderlessMarginBuild(colors, mana_cost, type_line, alt, token, planeswalker, pack) {
+	if (planeswalker) {
+		// planeswalkers keep their own layout; only the frame pack is loaded
+		if (autoFramePack != pack) {
+			await loadPrideFrameVersion(pack, false);
+		}
+	} else if (card.version != borderlessMarginVersions[pack] || autoFramePack != pack) {
+		await loadPrideFrameVersion(pack);
+	}
+	await prideEnableMargin();
+
+	var power = card.text.pt ? card.text.pt.text : '';
+	var mana2Text = card.text.mana2 ? card.text.mana2.text : '';
+	var newFrames = buildAutoFrames('Borderless', colors, mana_cost, type_line, power, mana2Text);
+	var tokenMasks = '/img/frames/m15/borderless/token/';
+	newFrames.forEach(item => {
+		var frameMatch = item.src.match(/\/m15\/borderless\/m15GenericShowcaseFrame(\w+)\.png$/);
+		if (frameMatch) {
+			var letter = frameMatch[1];
+			if (!alt && letter == 'C') {
+				letter = 'A'; // Borderless has no colorless frame
+			}
+			if (token) {
+				item.src = '/img/frames/m15/' + (alt ? 'borderless' : 'genericShowcase') + '/token/' + letter.toLowerCase() + '.png';
+			} else if (!alt) {
+				item.src = '/img/frames/m15/genericShowcase/m15GenericShowcaseFrame' + letter + '.png';
+			}
+			(item.masks || []).forEach(mask => {
+				var maskMatch = mask.src.match(/\/m15\/regular\/m15Mask(Pinline|Type|Rules|Frame|Border)\.png$/);
+				if (!maskMatch) {
+					return;
+				}
+				if (maskMatch[1] == 'Pinline' && !alt) {
+					mask.src = token ? '/img/frames/m15/genericShowcase/token/maskPinline.png' : '/img/frames/m15/genericShowcase/m15GenericShowcaseMaskPinline.png';
+				} else if (token) {
+					mask.src = tokenMasks + 'mask' + maskMatch[1] + '.png';
+				}
+			});
+		}
+		// Borderless uses the nickname power/toughness boxes
+		var ptMatch = item.src.match(/\/m15\/borderless\/pt\/(\w)\.png$/);
+		if (ptMatch && !alt) {
+			var ptLetter = {l:'C', v:'A'}[ptMatch[1]] || ptMatch[1].toUpperCase();
+			item.src = '/img/frames/m15/nickname/m15NicknamePT' + ptLetter + '.png';
+			item.bounds = {x:0.7573, y:0.8848, width:0.188, height:0.0733};
+		}
+	});
+
+	// Vehicle P/T text should be white
+	if (card.text.pt && type_line.includes('Vehicle') && !card.text.pt.text.includes('fff')) {
+		card.text.pt.text = '{fontcolor#fff}' + card.text.pt.text;
+	}
+
+	var frames = card.frames.filter(frame => frame.name.includes('Extension'));
+	prideAddExtension(frames, 'regular');
+	card.frames = [];
+	document.querySelector('#frame-list').innerHTML = null;
+	frames = [...frames, ...newFrames];
 	card.frames = frames;
 	card.frames.reverse();
 	await card.frames.forEach(item => addFrame([], item));

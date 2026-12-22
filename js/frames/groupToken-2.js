@@ -4,6 +4,8 @@ loadFramePacks([
 	{name:'Textless (Borderless)', value:'TokenTextlessBorderless'},
 	{name:'Tall', value:'TokenTall-1'},
 	{name:'Short', value:'TokenShort-1'},
+	{name:'Short (Borderless)', value:'TokenShowcaseShort'},
+	{name:'Short (Borderless (Alt))', value:'TokenBorderlessShort'},
 	{name:'Monarch Token', value:'TokenMonarch'},
 	{name:'Marker Card', value:'TokenMarker'},
 	{name:'Initiative Token', value:'TokenInitiative'},
