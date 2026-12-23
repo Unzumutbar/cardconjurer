@@ -1788,6 +1788,10 @@ function autoPrideFrame(frame, colors) {
 			if (prideAlt && prideColoredTitle && prideMargin && /\b(token|emblem)\b/i.test(card.text.type.text)) {
 				pack = 'PrideTokenBorderless';
 			}
+			// sagas for the same options (saga creatures have a P/T box and rules text, so they keep the normal frame)
+			if (prideAlt && prideColoredTitle && prideMargin && /\bsaga\b/i.test(type) && !/\bcreature\b/i.test(type)) {
+				pack = 'PrideSagaBorderless';
+			}
 			// a planeswalker layout has no power/toughness box; it is read again after switching layouts
 			autoPrideBorderlessFrame(colors, mana, type, card.text.pt ? card.text.pt.text : '', prideAlt, prideColoredTitle, pack, prideMargin, prideBorder, prideTypeWidth);
 		}
@@ -1910,7 +1914,7 @@ function prideAddExtension(frames, margin) {
 // Borderless (Alt) layout: default type line width, and the one some Pride options use (in pixels)
 var prideAltTypeWidthDefault = 0.8292;
 function prideSetTypeWidth(typeWidth) {
-	if (!card.text.type || !['borderless', 'prideTokenBorderless', 'genericShowcase', 'tokenBorderlessShort', 'tokenShowcaseShort'].includes(card.version)) {
+	if (!card.text.type || !['borderless', 'prideTokenBorderless', 'sagaPrideBorderless', 'genericShowcase', 'tokenBorderlessShort', 'tokenShowcaseShort'].includes(card.version)) {
 		return;
 	}
 	if (typeWidth) {
@@ -1968,18 +1972,50 @@ async function autoPridePlaneswalkerFrame(colors, mana_cost, type_line, pack, co
 	await card.frames.forEach(item => addFrame([], item));
 	card.frames.reverse();
 }
+// Splits a saga's rules text ("I, II \u2014 ...") into the saga chapters. Each rules text is only
+// converted once, so switching layouts back and forth keeps edits made to the chapters.
+var prideSagaConvertedRules = '';
+function prideSagaFromRules(rulesText) {
+	if (!rulesText || rulesText == prideSagaConvertedRules) {
+		return;
+	}
+	var plainText = rulesText.replace(/\{\/?i\}/g, '').trim();
+	var abilities = parseSagaAbilities(plainText).slice(0, 4);
+	if (abilities.length == 0) {
+		return;
+	}
+	prideSagaConvertedRules = rulesText;
+	for (var i = 0; i < 4; i ++) {
+		card.text['ability' + i].text = abilities[i] ? abilities[i].ability.replace('(', '{i}(').replace(')', '){/i}') : '';
+	}
+	var reminder = extractSagaReminderText(plainText);
+	if (reminder) {
+		card.text.reminder.text = '{i}' + reminder + '{/i}';
+	}
+	card.saga.abilities = [0, 1, 2, 3].map(i => abilities[i] ? abilities[i].steps : 0);
+	card.saga.count = abilities.length;
+	updateAbilityHeights();
+}
 async function autoPrideBorderlessFrame(colors, mana_cost, type_line, power, alt, coloredTitle, pack, margin, prideBorder, typeWidth) {
 	// coming from a planeswalker: switch back to the borderless card layout first
 	// with "Auto load frame version" on, a pack that loads later reloads the layout and turns the
 	// margin off again, so for the margin options the pack is loaded (and awaited) here first
 	// (the type width is set the same way: a later layout reload would reset it)
 	var token = pack == 'PrideTokenBorderless';
-	if (card.version.includes('planeswalker') || token != (card.version == 'prideTokenBorderless') || ((margin || typeWidth) && autoFramePack != pack)) {
+	var saga = pack == 'PrideSagaBorderless';
+	if (card.version.includes('planeswalker') || token != (card.version == 'prideTokenBorderless') || saga != (card.version == 'sagaPrideBorderless') || ((margin || typeWidth) && autoFramePack != pack)) {
+		var previousRules = card.text.rules ? card.text.rules.text : '';
 		await loadPrideFrameVersion(pack);
 		power = card.text.pt ? card.text.pt.text : '';
+		if (saga) {
+			prideSagaFromRules(previousRules);
+		}
 	}
 	if (margin) {
 		await prideEnableMargin();
+		if (saga) {
+			sagaEdited(); // the margin resized the canvas the chapters are drawn on
+		}
 	}
 	var frames = card.frames.filter(frame => frame.name.includes('Extension'));
 	if (margin) {
@@ -1997,12 +2033,17 @@ async function autoPrideBorderlessFrame(colors, mana_cost, type_line, power, alt
 	if (token) {
 		prideSrc = '/img/frames/m15/borderless/prideToken/pride.png';
 		prideBaseSrc = prideBorder ? '/img/frames/m15/borderless/prideToken/pridePrideBorder.png' : prideSrc;
+	} else if (saga) {
+		prideSrc = '/img/frames/saga/prideBorderless/pride.png';
+		prideBaseSrc = prideBorder ? '/img/frames/saga/prideBorderless/pridePrideBorder.png' : prideSrc;
 	}
 	var prideBaseName = prideBorder ? 'Pride Frame (Pride Border)' : 'Pride Frame';
 	var titleMask = {src:'/img/frames/m15/regular/m15MaskTitle.png', name:'Title'};
 	var pinlineMask = {src:'/img/frames/m15/genericShowcase/m15GenericShowcaseMaskPinline.png', name:'Pinline'};
 	if (token) {
 		pinlineMask = {src:'/img/frames/m15/borderless/prideToken/maskPinline.png', name:'Pinline'};
+	} else if (saga) {
+		pinlineMask = {src:'/img/frames/saga/prideBorderless/maskPinline.png', name:'Pinline'};
 	}
 
 	// Set frames (top layer first)
