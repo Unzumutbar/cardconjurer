@@ -4,6 +4,7 @@ loadFramePacks([
 	{name:'Borderless (Alt)', value:'PrideBorderlessAlt'},
 	{name:'Token (Borderless, Short)', value:'PrideTokenBorderless'},
 	{name:'Token (Textless, Borderless)', value:'PrideTokenTextlessBorderless'},
+	{name:'Token (Textless, Borderless (Alt))', value:'PrideTokenTextlessBorderlessAlt'},
 	{name:'Saga (Borderless)', value:'PrideSagaBorderless'},
 	{name:'Planeswalker (Borderless)', value:'PridePlaneswalkerBorderless'},
 	{name:'Planeswalker (Tall Borderless)', value:'PridePlaneswalkerTallBorderless'},
