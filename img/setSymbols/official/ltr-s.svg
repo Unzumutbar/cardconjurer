@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" standalone="no"?>
 <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
-<svg width="100%" height="100%" viewBox="0 0 90 90" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xml:space="preserve" xmlns:serif="http://www.serif.com/" style="fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2;">
+<svg width="300" height="300" viewBox="0 0 90 90" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xml:space="preserve" xmlns:serif="http://www.serif.com/" style="fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2;">
     <rect id="Mythic" x="0" y="0" width="90" height="90" style="fill:none;"/>
     <g id="Mythic1" serif:id="Mythic">
         <path d="M85.877,24.467C87.281,24.467 88.573,25.23 89.251,26.46C89.929,27.689 89.885,29.189 89.136,30.376C89.135,30.379 89.133,30.381 89.132,30.383C77.772,48.274 62.716,62.712 46.619,73.693C45.643,74.359 44.357,74.359 43.381,73.693C27.283,62.711 12.335,48.274 0.981,30.383C0.98,30.38 0.979,30.378 0.977,30.376C0.228,29.189 0.184,27.688 0.862,26.459C1.54,25.23 2.833,24.467 4.236,24.467L85.877,24.467Z"/>
