@@ -11,14 +11,33 @@ var pridePipOgBounds = {x:0, y:0, width:1, height:1};
 //defines available frames
 availableFrames = [
 	{name:'Pride Frame', src:'/img/frames/token/textless-borderless/pride.png', masks:masks},
+	//card-colored title bars: solid cutouts of the Textless (Borderless) titles, to place over the Pride Frame
+	{name:'White Frame, Title', src:'/img/frames/token/textless-borderless/title/w.png'},
+	{name:'Blue Frame, Title', src:'/img/frames/token/textless-borderless/title/u.png'},
+	{name:'Black Frame, Title', src:'/img/frames/token/textless-borderless/title/b.png'},
+	{name:'Red Frame, Title', src:'/img/frames/token/textless-borderless/title/r.png'},
+	{name:'Green Frame, Title', src:'/img/frames/token/textless-borderless/title/g.png'},
+	{name:'Multicolored Frame, Title', src:'/img/frames/token/textless-borderless/title/m.png'},
+	{name:'Artifact Frame, Title', src:'/img/frames/token/textless-borderless/title/a.png'},
+	{name:'Land Frame, Title', src:'/img/frames/token/textless-borderless/title/l.png'},
+	{name:'Colorless Frame, Title', src:'/img/frames/token/textless-borderless/title/c.png'},
+	{name:'Snow Frame, Title', src:'/img/frames/token/textless-borderless/title/s.png'},
 	{name:'Pride Power/Toughness', src:'/img/frames/m15/custom/m15PTPride.png', bounds:bounds},
+	{name:'White Power/Toughness', src:'/img/frames/m15/regular/m15PTW.png', bounds:bounds},
+	{name:'Blue Power/Toughness', src:'/img/frames/m15/regular/m15PTU.png', bounds:bounds},
+	{name:'Black Power/Toughness', src:'/img/frames/m15/regular/m15PTB.png', bounds:bounds},
+	{name:'Red Power/Toughness', src:'/img/frames/m15/regular/m15PTR.png', bounds:bounds},
+	{name:'Green Power/Toughness', src:'/img/frames/m15/regular/m15PTG.png', bounds:bounds},
+	{name:'Multicolored Power/Toughness', src:'/img/frames/m15/regular/m15PTM.png', bounds:bounds},
+	{name:'Artifact Power/Toughness', src:'/img/frames/m15/regular/m15PTA.png', bounds:bounds},
+	{name:'Colorless Power/Toughness', src:'/img/frames/m15/regular/m15PTC.png', bounds:bounds},
 	{name:'Pride Legend Crown (Floating)', src:'/img/frames/m15/crowns/m15CrownPrideFloating.png', bounds:{x:0.0307, y:0.0191, width:0.9387, height:0.1024}},
 	{name:'Legend Crown Outline (Place this under crown layer)', src:'/img/frames/m15/crowns/m15CrownFloatingOutline.png', bounds:{x:0.028, y:0.0172, width:0.944, height:0.1062}},
-	{name:'White Pip', src:pridePipFolder + 'w.svg', masks:pridePipMasks, bounds:pridePipBounds, ogBounds:pridePipOgBounds, complementary:9},
-	{name:'Blue Pip', src:pridePipFolder + 'u.svg', masks:pridePipMasks, bounds:pridePipBounds, ogBounds:pridePipOgBounds, complementary:9},
-	{name:'Black Pip', src:pridePipFolder + 'b.svg', masks:pridePipMasks, bounds:pridePipBounds, ogBounds:pridePipOgBounds, complementary:9},
-	{name:'Red Pip', src:pridePipFolder + 'r.svg', masks:pridePipMasks, bounds:pridePipBounds, ogBounds:pridePipOgBounds, complementary:9},
-	{name:'Green Pip', src:pridePipFolder + 'g.svg', masks:pridePipMasks, bounds:pridePipBounds, ogBounds:pridePipOgBounds, complementary:9},
+	{name:'White Pip', src:pridePipFolder + 'w.svg', masks:pridePipMasks, bounds:pridePipBounds, ogBounds:pridePipOgBounds, complementary:27},
+	{name:'Blue Pip', src:pridePipFolder + 'u.svg', masks:pridePipMasks, bounds:pridePipBounds, ogBounds:pridePipOgBounds, complementary:27},
+	{name:'Black Pip', src:pridePipFolder + 'b.svg', masks:pridePipMasks, bounds:pridePipBounds, ogBounds:pridePipOgBounds, complementary:27},
+	{name:'Red Pip', src:pridePipFolder + 'r.svg', masks:pridePipMasks, bounds:pridePipBounds, ogBounds:pridePipOgBounds, complementary:27},
+	{name:'Green Pip', src:pridePipFolder + 'g.svg', masks:pridePipMasks, bounds:pridePipBounds, ogBounds:pridePipOgBounds, complementary:27},
 	{name:'Color Identity Pip Base', src:pridePipFolder + 'base.png', bounds:{x:0.0767, y:0.5748 + 531/2100, width:0.0467, height:0.0334}}
 ];
 //disables/enables the "Load Frame Version" button
