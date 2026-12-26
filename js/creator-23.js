@@ -5181,6 +5181,11 @@ if (!localStorage.getItem('autoFrame')) {
 	localStorage.setItem('autoFrame', 'false');
 } else {
 	document.querySelector('#autoFrame').value = localStorage.getItem('autoFrame');
+	if (document.querySelector('#autoFrame').selectedIndex == -1) {
+		// the saved option no longer exists
+		document.querySelector('#autoFrame').value = 'false';
+		localStorage.setItem('autoFrame', 'false');
+	}
 }
 if (!localStorage.getItem('autoframe-always-nyx')) {
 	localStorage.setItem('autoframe-always-nyx', 'false');

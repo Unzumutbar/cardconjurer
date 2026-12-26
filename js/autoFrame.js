@@ -1762,7 +1762,7 @@ function autoFrame() {
 // The Pride options build their frames directly (they mix Pride images with the
 // card's colors), so they bypass the frame-type config above.
 
-var PRIDE_AUTO_FRAMES = ['PrideRegular', 'PrideBorderless', 'PrideBorderlessAlt', 'PrideBorderlessColorTitle', 'PrideBorderlessAltColorTitle', 'PrideBorderlessColorTitleMargin', 'PrideBorderlessAltColorTitleMargin', 'PrideBorderlessAltColorTitlePrideBorder'];
+var PRIDE_AUTO_FRAMES = ['PrideBorderlessColorTitleMargin', 'PrideBorderlessAltColorTitleMargin', 'PrideBorderlessAltColorTitlePrideBorder'];
 
 // Returns true when `frame` is a Pride option and has been handled.
 function autoPrideFrame(frame, colors) {
@@ -1772,33 +1772,28 @@ function autoPrideFrame(frame, colors) {
 	var mana = card.text.mana.text;
 	var type = card.text.type.text;
 	var pack;
-	if (frame == 'PrideRegular') {
-		pack = 'PrideRegular';
-		autoPrideRegularFrame(colors, mana, type, card.text.pt ? card.text.pt.text : '');
+	var prideAlt = frame.includes('Alt');
+	var prideColoredTitle = frame.includes('ColorTitle');
+	var prideBorder = frame.endsWith('PrideBorder'); // Pride border + Pride margin
+	var prideMargin = frame.endsWith('Margin') ? 'regular' : (prideBorder ? 'pride' : false);
+	// type line width in pixels for these options (Borderless (Alt) layout only)
+	var prideTypeWidth = prideAlt ? 1425 : null;
+	if (type.includes('Planeswalker')) {
+		// keep the tall layout if the user chose it, otherwise use the regular borderless one
+		pack = card.version == 'planeswalkerTallBorderless' ? 'PridePlaneswalkerTallBorderless' : 'PridePlaneswalkerBorderless';
+		autoPridePlaneswalkerFrame(colors, mana, type, pack, prideColoredTitle, prideMargin, prideBorder);
 	} else {
-		var prideAlt = frame.includes('Alt');
-		var prideColoredTitle = frame.includes('ColorTitle');
-		var prideBorder = frame.endsWith('PrideBorder'); // Pride border + Pride margin
-		var prideMargin = frame.endsWith('Margin') ? 'regular' : (prideBorder ? 'pride' : false);
-		// type line width in pixels for these options (Borderless (Alt) layout only)
-		var prideTypeWidth = ['PrideBorderlessAlt', 'PrideBorderlessAltColorTitle', 'PrideBorderlessAltColorTitleMargin', 'PrideBorderlessAltColorTitlePrideBorder'].includes(frame) ? 1425 : null;
-		if (type.includes('Planeswalker')) {
-			// keep the tall layout if the user chose it, otherwise use the regular borderless one
-			pack = card.version == 'planeswalkerTallBorderless' ? 'PridePlaneswalkerTallBorderless' : 'PridePlaneswalkerBorderless';
-			autoPridePlaneswalkerFrame(colors, mana, type, pack, prideColoredTitle, prideMargin, prideBorder);
-		} else {
-			pack = prideAlt ? 'PrideBorderlessAlt' : 'PrideBorderless';
-			// borderless tokens and emblems (short text box) for the Alt Colored Title options with a margin
-			if (prideAlt && prideColoredTitle && prideMargin && /\b(token|emblem)\b/i.test(card.text.type.text)) {
-				pack = 'PrideTokenBorderless';
-			}
-			// sagas for the same options (saga creatures have a P/T box and rules text, so they keep the normal frame)
-			if (prideAlt && prideColoredTitle && prideMargin && /\bsaga\b/i.test(type) && !/\bcreature\b/i.test(type)) {
-				pack = 'PrideSagaBorderless';
-			}
-			// a planeswalker layout has no power/toughness box; it is read again after switching layouts
-			autoPrideBorderlessFrame(colors, mana, type, card.text.pt ? card.text.pt.text : '', prideAlt, prideColoredTitle, pack, prideMargin, prideBorder, prideTypeWidth);
+		pack = prideAlt ? 'PrideBorderlessAlt' : 'PrideBorderless';
+		// borderless tokens and emblems (short text box) for the Alt Colored Title options with a margin
+		if (prideAlt && prideColoredTitle && prideMargin && /\b(token|emblem)\b/i.test(card.text.type.text)) {
+			pack = 'PrideTokenBorderless';
 		}
+		// sagas for the same options (saga creatures have a P/T box and rules text, so they keep the normal frame)
+		if (prideAlt && prideColoredTitle && prideMargin && /\bsaga\b/i.test(type) && !/\bcreature\b/i.test(type)) {
+			pack = 'PrideSagaBorderless';
+		}
+		// a planeswalker layout has no power/toughness box; it is read again after switching layouts
+		autoPrideBorderlessFrame(colors, mana, type, card.text.pt ? card.text.pt.text : '', prideAlt, prideColoredTitle, pack, prideMargin, prideBorder, prideTypeWidth);
 	}
 	if (autoFramePack != pack) {
 		loadScript('/js/frames/pack' + pack + '.js');
@@ -1812,38 +1807,6 @@ function isAutoFrameNyx(type_line) {
 	return type_line.includes('enchantment creature') || type_line.includes('enchantment artifact') || (document.querySelector('#autoframe-always-nyx').checked && type_line.includes('enchantment'));
 }
 var prideInnerCrownNyx = {name:'Pride Inner Crown (Nyx)', src:'/img/frames/m15/innerCrowns/m15InnerCrownPrideNyx.png', masks:[], bounds:{x:0.164, y:0.0239, width:0.672, height:0.0239}};
-// Pride Regular: Pride (or Pride Nyx) frame, Pride P/T box and Pride legend crown.
-async function autoPrideRegularFrame(colors, mana_cost, type_line, power) {
-	var frames = card.frames.filter(frame => frame.name.includes('Extension'));
-
-	//clear the draggable frames
-	card.frames = [];
-	document.querySelector('#frame-list').innerHTML = null;
-
-	var nyx = isAutoFrameNyx(type_line);
-
-	// Set frames (top layer first)
-	if (type_line.includes('Legendary')) {
-		if (nyx) {
-			frames.push(Object.assign({}, prideInnerCrownNyx));
-		}
-		frames.push({name:'Pride Legend Crown', src:'/img/frames/m15/crowns/m15CrownPride.png', masks:[], bounds:{x:0.0274, y:0.0191, width:0.9454, height:0.1667}});
-		frames.push({name:'Legend Crown Border Cover', src:'/img/black.png', masks:[], bounds:{x:0.0394, y:0.0277, width:0.9214, height:0.0177}});
-	}
-	if (power) {
-		frames.push({name:'Pride Power/Toughness', src:'/img/frames/m15/custom/m15PTPride.png', masks:[], bounds:{x:0.7573, y:0.8848, width:0.188, height:0.0733}});
-	}
-	if (nyx) {
-		frames.push({name:'Pride Nyx Frame', src:'/img/frames/m15/custom/m15PrideNyx.png', masks:[]});
-	} else {
-		frames.push({name:'Pride Frame', src:'/img/frames/m15/custom/m15Pride.png', masks:[]});
-	}
-
-	card.frames = frames;
-	card.frames.reverse();
-	await card.frames.forEach(item => addFrame([], item));
-	card.frames.reverse();
-}
 // Pride Borderless / Borderless (Alt). With coloredTitle, the title bar and legend crown
 // follow the card's colors while everything else (pinline included) stays Pride.
 // Loads a frame pack and runs its "Load Frame Version", so the card layout (text boxes,
