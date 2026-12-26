@@ -333,6 +333,7 @@ function getInlineCardName() {
 function toggleCreatorTabs(event, target) {
 	Array.from(document.querySelector('#creator-menu-sections').children).forEach(element => element.classList.add('hidden'));
 	document.querySelector('#creator-menu-' + target).classList.remove('hidden');
+	if (target != 'art') {setArtBrushActive(false);}
 	selectSelectable(event);
 }
 function selectSelectable(event) {
@@ -2626,10 +2627,12 @@ function initDraggableArt() {
 	previewCanvas.onmouseup = artStopDrag;
 	draggingArt = false;
 	lastArtDragTime = 0;
+	initArtBrush();
 }
 function artStartDrag(e) {
 	e.preventDefault();
 	e.stopPropagation();
+	if (artBrushActive) {return;}
 	startX = parseInt(e.clientX);
 	startY = parseInt(e.clientY);
 	draggingArt = true;
@@ -2678,6 +2681,192 @@ function artStopDrag(e) {
 	if (draggingArt) {
 		draggingArt = false;
 	}
+}
+//ART BRUSH (paints the art over the frame)
+//The painted area is a mask covering the whole card canvas (margins included) at half resolution.
+//It's saved as card.artBrush = {src, marginX, marginY}, or null when nothing is painted.
+const artBrushCanvas = document.createElement('canvas');
+const artBrushContext = artBrushCanvas.getContext('2d', {willReadFrequently: true});
+const artBrushLayerCanvas = document.createElement('canvas');
+const artBrushLayerContext = artBrushLayerCanvas.getContext('2d');
+const artBrushScale = 0.5;
+var artBrushMargins = {x:0, y:0};
+var artBrushActive = false;
+var artBrushVisible = false; //whether the mask has anything to draw
+var artBrushHistory = [];
+var artBrushLastPoint = null;
+var artBrushRedrawQueued = false;
+var artBrushCursor = null;
+function initArtBrush() {
+	artBrushCursor = document.createElement('div');
+	artBrushCursor.style = 'position: fixed; display: none; pointer-events: none; box-sizing: border-box; border: 1px solid white; outline: 1px solid black; border-radius: 50%; transform: translate(-50%, -50%); z-index: 1000;';
+	document.body.appendChild(artBrushCursor);
+	previewCanvas.addEventListener('pointerdown', artBrushStart);
+	previewCanvas.addEventListener('pointermove', artBrushMove);
+	previewCanvas.addEventListener('pointerup', artBrushEnd);
+	previewCanvas.addEventListener('pointercancel', artBrushEnd);
+	previewCanvas.addEventListener('pointerleave', () => {artBrushCursor.style.display = 'none';});
+}
+function setArtBrushActive(active) {
+	artBrushActive = active;
+	document.querySelector('#art-brush-active').checked = active;
+	previewCanvas.style.touchAction = active ? 'none' : '';
+	previewCanvas.style.cursor = active ? 'crosshair' : '';
+	if (!active && artBrushCursor) {artBrushCursor.style.display = 'none';}
+}
+//Resizes the mask to fit the current card, keeping anything already painted in place
+function fitArtBrushCanvas() {
+	const width = Math.round(cardCanvas.width * artBrushScale);
+	const height = Math.round(cardCanvas.height * artBrushScale);
+	if (artBrushCanvas.width == width && artBrushCanvas.height == height && artBrushMargins.x == card.marginX && artBrushMargins.y == card.marginY) {return;}
+	const previous = document.createElement('canvas');
+	previous.width = artBrushCanvas.width;
+	previous.height = artBrushCanvas.height;
+	previous.getContext('2d').drawImage(artBrushCanvas, 0, 0);
+	artBrushCanvas.width = width;
+	artBrushCanvas.height = height;
+	artBrushContext.save();
+	artBrushContext.scale(artBrushScale, artBrushScale);
+	drawArtBrushMask(artBrushContext, previous);
+	artBrushContext.restore();
+	artBrushMargins = {x:card.marginX, y:card.marginY};
+}
+function drawArtBrushMask(context, mask) {
+	context.drawImage(mask, scaleX(-artBrushMargins.x), scaleY(-artBrushMargins.y), scaleWidth(1 + 2 * artBrushMargins.x), scaleHeight(1 + 2 * artBrushMargins.y));
+}
+function drawArtBrush() {
+	if (!artBrushVisible) {return;}
+	artBrushLayerCanvas.width = cardCanvas.width; //also clears the canvas
+	artBrushLayerCanvas.height = cardCanvas.height;
+	drawArt(artBrushLayerContext);
+	artBrushLayerContext.globalCompositeOperation = 'destination-in';
+	drawArtBrushMask(artBrushLayerContext, artBrushCanvas);
+	if (drawTextBetweenFrames) { //this text was drawn along with the frames, so keep it on top of the art
+		artBrushLayerContext.globalCompositeOperation = 'source-atop';
+		artBrushLayerContext.drawImage(prePTCanvas, 0, 0, cardCanvas.width, cardCanvas.height);
+	}
+	cardContext.drawImage(artBrushLayerCanvas, 0, 0);
+}
+function getArtBrushSize() {
+	return parseInt(document.querySelector('#art-brush-size').value);
+}
+//Converts a pointer position to mask coordinates, undoing the preview's rotation for landscape cards
+function getArtBrushPoint(e) {
+	const rect = previewCanvas.getBoundingClientRect();
+	const point = new DOMPoint((e.clientX - rect.left) / rect.width * previewCanvas.width, (e.clientY - rect.top) / rect.height * previewCanvas.height).matrixTransform(previewContext.getTransform().inverse());
+	return {x: point.x / previewCanvas.width * artBrushCanvas.width, y: point.y / previewCanvas.height * artBrushCanvas.height};
+}
+function artBrushStart(e) {
+	if (!artBrushActive || e.button != 0 || artBrushLastPoint) {return;}
+	e.preventDefault();
+	previewCanvas.setPointerCapture(e.pointerId);
+	fitArtBrushCanvas();
+	artBrushVisible = true;
+	artBrushLastPoint = getArtBrushPoint(e);
+	artBrushLastPoint.pointerId = e.pointerId;
+	stampArtBrush(artBrushLastPoint.x, artBrushLastPoint.y);
+	queueArtBrushRedraw();
+}
+function artBrushMove(e) {
+	if (!artBrushActive) {return;}
+	const rect = previewCanvas.getBoundingClientRect();
+	const cursorSize = getArtBrushSize() * rect.width / (card.landscape ? cardCanvas.height : cardCanvas.width);
+	artBrushCursor.style.display = 'block';
+	artBrushCursor.style.left = e.clientX + 'px';
+	artBrushCursor.style.top = e.clientY + 'px';
+	artBrushCursor.style.width = artBrushCursor.style.height = cursorSize + 'px';
+	if (!artBrushLastPoint || artBrushLastPoint.pointerId != e.pointerId) {return;}
+	//stamp the brush at even intervals between the last point and this one
+	const point = getArtBrushPoint(e);
+	const spacing = Math.max(1, getArtBrushSize() * artBrushScale / 8);
+	const distance = Math.hypot(point.x - artBrushLastPoint.x, point.y - artBrushLastPoint.y);
+	const steps = Math.floor(distance / spacing);
+	if (steps == 0) {return;}
+	const stepX = (point.x - artBrushLastPoint.x) / distance * spacing;
+	const stepY = (point.y - artBrushLastPoint.y) / distance * spacing;
+	for (var i = 0; i < steps; i ++) {
+		artBrushLastPoint.x += stepX;
+		artBrushLastPoint.y += stepY;
+		stampArtBrush(artBrushLastPoint.x, artBrushLastPoint.y);
+	}
+	queueArtBrushRedraw();
+}
+function artBrushEnd(e) {
+	if (!artBrushLastPoint || artBrushLastPoint.pointerId != e.pointerId) {return;}
+	artBrushLastPoint = null;
+	const pixels = artBrushContext.getImageData(0, 0, artBrushCanvas.width, artBrushCanvas.height).data;
+	artBrushVisible = false;
+	for (var i = 3; i < pixels.length; i += 4) {
+		if (pixels[i] > 0) {
+			artBrushVisible = true;
+			break;
+		}
+	}
+	rememberArtBrush();
+	card.artBrush = artBrushVisible ? {src:artBrushCanvas.toDataURL('image/png'), marginX:artBrushMargins.x, marginY:artBrushMargins.y} : null;
+	drawCard();
+}
+function stampArtBrush(x, y) {
+	const radius = getArtBrushSize() * artBrushScale / 2;
+	const hardness = 1 - document.querySelector('#art-brush-softness').value / 100;
+	const gradient = artBrushContext.createRadialGradient(x, y, 0, x, y, radius);
+	gradient.addColorStop(0, 'rgba(255, 255, 255, 1)');
+	gradient.addColorStop(Math.min(hardness, 0.95), 'rgba(255, 255, 255, 1)');
+	gradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
+	artBrushContext.globalCompositeOperation = document.querySelector('#art-brush-mode').value == 'frame' ? 'destination-out' : 'source-over';
+	artBrushContext.fillStyle = gradient;
+	artBrushContext.beginPath();
+	artBrushContext.arc(x, y, radius, 0, Math.PI * 2);
+	artBrushContext.fill();
+	artBrushContext.globalCompositeOperation = 'source-over';
+}
+function queueArtBrushRedraw() {
+	if (artBrushRedrawQueued) {return;}
+	artBrushRedrawQueued = true;
+	requestAnimationFrame(() => {
+		artBrushRedrawQueued = false;
+		drawCard();
+	});
+}
+function rememberArtBrush() {
+	artBrushHistory.push(card.artBrush || null);
+	if (artBrushHistory.length > 30) {artBrushHistory.shift();}
+}
+function undoArtBrush() {
+	if (artBrushHistory.length == 0) {
+		notify('There are no brush strokes to undo.', 3);
+		return;
+	}
+	card.artBrush = artBrushHistory.pop();
+	loadArtBrush();
+}
+function clearArtBrush() {
+	if (!card.artBrush) {return;}
+	rememberArtBrush();
+	card.artBrush = null;
+	loadArtBrush();
+}
+//Restores the mask from card.artBrush
+function loadArtBrush() {
+	const saved = card.artBrush;
+	if (!saved) {
+		artBrushVisible = false;
+		artBrushContext.clearRect(0, 0, artBrushCanvas.width, artBrushCanvas.height);
+		drawCard();
+		return;
+	}
+	ImageLoadTracker.track(saved.src);
+	const image = new Image();
+	image.onload = () => {
+		if (card.artBrush != saved) {return;} //something else was loaded or painted in the meantime
+		artBrushCanvas.width = image.width;
+		artBrushCanvas.height = image.height;
+		artBrushContext.drawImage(image, 0, 0);
+		artBrushMargins = {x:saved.marginX, y:saved.marginY};
+		artBrushVisible = true;
+		drawCard();
+	};
+	image.src = saved.src;
 }
 //SET SYMBOL TAB
 function uploadSetSymbol(imageSource, otherParams) {
@@ -3041,19 +3230,22 @@ function drawSetSymbol(cardContext, setSymbol, bounds) {
     }
 }
 //DRAWING THE CARD (putting it all together)
+function drawArt(context) {
+	context.save();
+	context.translate(scaleX(card.artX), scaleY(card.artY));
+	context.rotate(Math.PI / 180 * (card.artRotate || 0));
+	if (document.querySelector('#grayscale-art').checked) {
+		context.filter='grayscale(1)';
+	}
+	context.drawImage(art, 0, 0, art.width * card.artZoom, art.height * card.artZoom);
+	context.restore();
+}
 function drawCard() {
 	// reset
 	cardContext.globalCompositeOperation = 'source-over';
 	cardContext.clearRect(0, 0, cardCanvas.width, cardCanvas.height);
 	// art
-	cardContext.save();
-	cardContext.translate(scaleX(card.artX), scaleY(card.artY));
-	cardContext.rotate(Math.PI / 180 * (card.artRotate || 0));
-	if (document.querySelector('#grayscale-art').checked) {
-		cardContext.filter='grayscale(1)';
-	}
-	cardContext.drawImage(art, 0, 0, art.width * card.artZoom, art.height * card.artZoom);
-	cardContext.restore();
+	drawArt(cardContext);
 	// frame elements
 	if (card.version.includes('planeswalker') && typeof planeswalkerPreFrameCanvas !== "undefined") {
 		cardContext.drawImage(planeswalkerPreFrameCanvas, 0, 0, cardCanvas.width, cardCanvas.height);
@@ -3071,6 +3263,8 @@ function drawCard() {
 	} else if (card.version.toLowerCase().includes('qrcode') && typeof qrCodeCanvas !== "undefined") {
 		cardContext.drawImage(qrCodeCanvas, 0, 0, cardCanvas.width, cardCanvas.height);
 	} // REMOVE/DELETE PLANESWALKERCANVAS AFTER A FEW WEEKS
+	// art painted over the frame
+	drawArtBrush();
 	// guidelines
 	if (document.querySelector('#show-guidelines').checked) {
 		cardContext.drawImage(guidelinesCanvas, scaleX(card.marginX) / 2, scaleY(card.marginY) / 2, cardCanvas.width, cardCanvas.height);
@@ -4555,6 +4749,8 @@ async function loadCard(selectedCardKey) {
 		document.querySelector('#art-zoom').value = card.artZoom * 100;
 		document.querySelector('#art-rotate').value = card.artRotate || 0;
 		uploadArt(card.artSource);
+		artBrushHistory = [];
+		loadArtBrush();
 		document.querySelector('#setSymbol-x').value = scaleX(card.setSymbolX) - scaleWidth(card.marginX);
 		document.querySelector('#setSymbol-y').value = scaleY(card.setSymbolY) - scaleHeight(card.marginY);
 		document.querySelector('#setSymbol-zoom').value = card.setSymbolZoom * 100;

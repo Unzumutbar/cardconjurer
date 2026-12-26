@@ -355,6 +355,34 @@
 							</div>
 						</div>
 						<div class='readable-background padding margin-bottom'>
+							<h5 class='margin-bottom padding input-description'>Paint the art over the frame<br>Turn on the brush, then paint on the card preview. Text and symbols stay on top. Position your art first: the painted area doesn't move with it.</h5>
+							<label class='checkbox-container input margin-bottom'>Brush (replaces dragging the art)
+								<input id='art-brush-active' type='checkbox' onchange='setArtBrushActive(this.checked);'>
+								<span class='checkmark'></span>
+							</label>
+							<div class='input-grid margin-bottom'>
+								<div>
+									<h5 class='input-description'>Paint with</h5>
+									<select id='art-brush-mode' class='input'>
+										<option value='art'>Art (cover the frame)</option>
+										<option value='frame'>Frame (restore it)</option>
+									</select>
+								</div>
+								<div>
+									<h5 class='input-description'>Size</h5>
+									<input id='art-brush-size' type='range' class='input' min='10' max='600' value='120' step='5' aria-label='Brush size'>
+								</div>
+								<div>
+									<h5 class='input-description'>Softness</h5>
+									<input id='art-brush-softness' type='range' class='input' min='0' max='100' value='40' step='5' aria-label='Brush softness'>
+								</div>
+							</div>
+							<div class='input-grid'>
+								<button class='input' onclick='undoArtBrush();'>Undo Stroke</button>
+								<button class='input' onclick='clearArtBrush();'>Clear Painted Area</button>
+							</div>
+						</div>
+						<div class='readable-background padding margin-bottom'>
 							<h5 class='input-description margin-bottom'>Make the art grayscale</h5>
 							<label class='checkbox-container input'>Grayscale
 								<input id='grayscale-art' type='checkbox' onchange='drawCard();'>
