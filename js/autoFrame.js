@@ -1734,6 +1734,10 @@ function autoFrame() {
 	if (autoBorderlessMarginFrame(frame, colors)) {
 		return;
 	}
+	// Showcase frames + 1/8th inch margin (see the end of this file)
+	if (autoShowcaseMarginFrame(frame, colors)) {
+		return;
+	}
 
 	// Get frame config and build the frame
 	const config = getFrameTypeConfig(frame);
@@ -1898,15 +1902,19 @@ async function prideEnableMargin() {
 	drawNewGuidelines();
 }
 var pridePrideBorderlessExtension = {name:'Pride Borderless Extension', src:'/img/frames/margins/prideBorderlessBorderExtension.png', masks:[], bounds:{x:-0.044, y:-1/35, width:1.088, height:37/35}};
-// margin: 'pride' adds the Pride Borderless Extension, anything else the regular Borderless Extension.
-// The two replace each other, so switching between options doesn't stack them.
+var blackExtension = {name:'Black Extension', src:'/img/frames/margins/blackBorderExtension.png', masks:[], bounds:{x:-0.044, y:-1/35, width:1.088, height:37/35}};
+var borderlessBottomBarExtension = {name:'Borderless Extension (Bottom Bar)', src:'/img/frames/margins/borderlessBottomBarExtension.png', masks:[], bounds:{x:-0.044, y:-1/35, width:1.088, height:37/35}};
+// margin: 'pride' adds the Pride Borderless Extension, 'black' the Black Extension, 'bottomBar' the
+// Borderless Extension (Bottom Bar), anything else the regular Borderless Extension.
+// They replace each other, so switching between options doesn't stack them.
 function prideAddExtension(frames, margin) {
-	var wanted = margin == 'pride' ? pridePrideBorderlessExtension : prideBorderlessExtension;
-	var other = margin == 'pride' ? prideBorderlessExtension : pridePrideBorderlessExtension;
-	var index = frames.findIndex(frame => frame.name == other.name && frame.src.includes(other.src));
-	if (index != -1) {
-		frames.splice(index, 1);
-	}
+	var wanted = {pride:pridePrideBorderlessExtension, black:blackExtension, bottomBar:borderlessBottomBarExtension}[margin] || prideBorderlessExtension;
+	[pridePrideBorderlessExtension, prideBorderlessExtension, blackExtension, borderlessBottomBarExtension].filter(other => other != wanted).forEach(other => {
+		var index = frames.findIndex(frame => frame.name == other.name && frame.src.includes(other.src));
+		if (index != -1) {
+			frames.splice(index, 1);
+		}
+	});
 	if (!frames.some(frame => frame.name == wanted.name)) {
 		frames.push(Object.assign({}, wanted));
 	}
@@ -2194,4 +2202,292 @@ async function autoBorderlessMarginBuild(colors, mana_cost, type_line, alt, toke
 	card.frames.reverse();
 	await card.frames.forEach(item => addFrame([], item));
 	card.frames.reverse();
+}
+
+
+// ============================================================================
+// SHOWCASE FRAMES + 1/8TH INCH MARGIN
+// ============================================================================
+// Eternal Night (MID), Oil Slick (ONE), Double Feature (DBL) and Fang (VOW) with the 1/8th inch
+// margin. Holo stamps are never added (Fang uses copies of its frames without the built-in stamp).
+// Transforming cards get the transform circle and icon; Double Feature has its own transform frames.
+var showcaseMarginFrames = {
+	EternalNightMargin: {pack:'EternalNight', version:'m15MID', margin:'black'},
+	OilSlickMargin: {pack:'OilSlick', version:'oilSlick', margin:'bottomBar'},
+	DoubleFeatureMargin: {pack:'DoubleFeature', version:'m15DBL', transformPack:'DoubleFeatureTransform', transformVersion:'m15DoubleFeatureTransformFront', margin:'black'},
+	FangMargin: {pack:'Fang', version:'m15Fang', margin:'black'}
+};
+var showcaseColorNames = {W:'White', U:'Blue', B:'Black', R:'Red', G:'Green', M:'Multicolored', A:'Artifact', L:'Land', C:'Colorless'};
+var showcaseBuildCount = 0;
+
+// Returns true when `frame` is one of these options and has been handled.
+function autoShowcaseMarginFrame(frame, colors) {
+	if (!(frame in showcaseMarginFrames)) {
+		return false;
+	}
+	// these frames have no planeswalker or battle layout: leave such cards as they are
+	if (!/planeswalker|battle/i.test(card.text.type.text)) {
+		autoShowcaseMarginBuild(frame, colors);
+	}
+	return true;
+}
+
+// Finds out whether the card transforms, and which side it is. Imported cards are looked up in the
+// import data (and remembered on the card, so it still works after saving and loading); other cards
+// are recognized by their rules text.
+function getTransformInfo() {
+	var plain = text => (text || '').replace(/\{[^}]*\}/g, '').replace(/[‘’]/g, "'").trim().toLowerCase();
+	var title = plain(card.text.title ? card.text.title.text : '');
+	var faces = Array.isArray(scryfallCard) ? scryfallCard : [];
+	var index = parseInt(document.querySelector('#import-index').value) || 0;
+	var face = faces[index];
+	if (title && face && plain(face.name) == title) {
+		var info = {title:title, side:null};
+		if (face.layout == 'transform') {
+			// both faces of a card are listed one after the other, front first
+			var sameCard = other => other && other.layout == 'transform' && other.set == face.set && other.collector_number == face.collector_number && other.lang == face.lang && other.name != face.name;
+			var back = sameCard(faces[index - 1]);
+			var otherFace = back ? faces[index - 1] : faces[index + 1];
+			info.side = back ? 'back' : 'front';
+			info.reversePT = !back && sameCard(otherFace) && otherFace.power ? otherFace.power + '/' + otherFace.toughness : '';
+			info.colors = face.colors || [];
+			info.pips = face.color_indicator || [];
+			info.effects = face.frame_effects || [];
+		}
+		card.transformInfo = info;
+	}
+	if (title && card.transformInfo && card.transformInfo.title == title) {
+		return card.transformInfo;
+	}
+	var rules = plain(card.text.rules ? card.text.rules.text : '');
+	var type = card.text.type.text.toLowerCase();
+	var isBack = card.text.mana.text.trim() == '' && !type.includes('land') && !type.includes('token');
+	var effects = /\b(daybound|nightbound)\b/.test(rules) ? ['sunmoondfc'] : [];
+	if (/\bnightbound\b/.test(rules)) {
+		return {side:'back', effects:effects};
+	} else if (/\b(transform(s|ed)?|daybound|disturb)\b/.test(rules) || /\bcraft with\b/.test(rules)) {
+		return {side:isBack ? 'back' : 'front', effects:effects};
+	}
+	return {side:null};
+}
+
+// [front icon, back icon] for the kinds of transforming cards
+function showcaseTransformIcon(info) {
+	var icons = {sunmoondfc:['sun.svg', 'moon.svg'], compasslanddfc:['compass.svg', 'land.svg'], originpwdfc:['spark.svg', 'planeswalker.svg'], mooneldrazidfc:['fullmoon.svg', 'emrakul.svg'], fandfc:['fanClosed.svg', 'fanOpen.svg']};
+	var effect = (info.effects || []).find(item => item in icons);
+	return (effect ? icons[effect] : ['default.png', 'downArrow.png'])[info.side == 'back' ? 1 : 0];
+}
+
+// Makes room for the transform circle in the title bar and adds the reverse P/T (or undoes both).
+// Double Feature's transform layout already has them.
+function showcaseTransformText(info, ownLayout, pack) {
+	var key = ownLayout ? 'reminder' : 'pt2';
+	if (!ownLayout) {
+		if (info.side && !card.text.pt2) {
+			card.showcaseTitle = {x:card.text.title.x, width:card.text.title.width};
+			card.text.title.x = 0.16;
+			card.text.title.width = 0.7547;
+			savedTextContents.pt2 = '';
+			var reversePT = {name:'Reverse PT', text:'', x:0.086, y:0.842, width:0.838, height:0.0362, size:0.0291, oneLine:true, color:pack == 'Fang' ? '#666' : '#aaa', align:'right', font:'belerenbsc'};
+			if (pack == 'OilSlick') {
+				reversePT.outlineWidth = 0.006; // like the other Oil Slick texts
+			}
+			loadTextOptions({pt2:reversePT}, false);
+		} else if (!info.side && card.text.pt2) {
+			if (card.showcaseTitle) {
+				Object.assign(card.text.title, card.showcaseTitle);
+			}
+			var textOptions = Object.assign({}, card.text);
+			delete textOptions.pt2;
+			loadTextOptions(textOptions);
+		}
+	}
+	if (card.text[key]) {
+		// anything that is no short P/T is left over from another layout (such as a saga's reminder text)
+		if (info.side == 'back' || card.text[key].text.length > 20) {
+			card.text[key].text = '';
+		}
+		if (info.side == 'front' && info.reversePT && !card.text[key].text) {
+			card.text[key].text = info.reversePT;
+		}
+	}
+}
+
+async function autoShowcaseMarginBuild(frame, colors) {
+	var build = ++ showcaseBuildCount;
+	var config = showcaseMarginFrames[frame];
+	var info = getTransformInfo();
+	var ownTransform = Boolean(info.side && config.transformPack);
+	var pack = ownTransform ? config.transformPack : config.pack;
+	var version = ownTransform ? config.transformVersion : config.version;
+	var editedText = Object.keys(card.text)[selectedTextIndex];
+	var layout = () => card.version + Object.keys(card.text).join();
+	var previousLayout = layout();
+	// a card that already has the layout keeps it (and its art position)
+	if (card.version != version) {
+		await loadPrideFrameVersion(pack);
+		delete card.showcasePipType; // the type text is back at its normal position
+	} else if (autoFramePack != pack) {
+		await loadPrideFrameVersion(pack, false);
+	}
+	await prideEnableMargin();
+	if (build != showcaseBuildCount || document.querySelector('#autoFrame').value != frame) {
+		return; // a newer update has taken over
+	}
+	showcaseTransformText(info, ownTransform, config.pack);
+
+	// back sides have no mana cost: use the colors from the import
+	if (colors.length == 0 && info.side == 'back' && info.colors) {
+		colors = info.colors;
+	}
+	// a color indicator needs room in front of the type text
+	var pips = info.side == 'back' ? (info.pips || []).slice(0, 3) : [];
+	if (pips.length > 0 && !card.showcasePipType) {
+		card.showcasePipType = {x:card.text.type.x, width:card.text.type.width};
+		card.text.type.x = 270/2010;
+		card.text.type.width = 1569/2010;
+	} else if (pips.length == 0 && card.showcasePipType) {
+		if (Math.abs(card.text.type.x - 270/2010) < 0.0001) {
+			Object.assign(card.text.type, card.showcasePipType);
+		}
+		delete card.showcasePipType;
+	}
+	// keep editing the same text box when the list of text boxes was rebuilt
+	if (previousLayout != layout() && Object.keys(card.text).includes(editedText)) {
+		document.querySelector('#text-options').children[Object.keys(card.text).indexOf(editedText)].click();
+	}
+
+	var frames = card.frames.filter(item => item.name.includes('Extension'));
+	prideAddExtension(frames, config.margin);
+	var layers = showcaseMarginLayers(config.pack, colors, info, pips);
+	// Oil Slick's extension has a bottom bar that would cover part of the P/T box, so it goes below the frame
+	frames = config.margin == 'bottomBar' ? [...layers, ...frames] : [...frames, ...layers];
+	card.frames = [];
+	document.querySelector('#frame-list').innerHTML = null;
+	card.frames = frames;
+	card.frames.reverse();
+	await card.frames.forEach(item => addFrame([], item));
+	card.frames.reverse();
+	drawTextBuffer();
+	drawFrames();
+}
+
+// Builds the frame layers, top layer first
+function showcaseMarginLayers(pack, colors, info, pips) {
+	var type = card.text.type.text;
+	var land = type.includes('Land');
+	var power = card.text.pt ? card.text.pt.text : '';
+	var properties = cardFrameProperties(colors, card.text.mana.text, type, power);
+	var multicolor = colors.length > 1;
+	var left = properties.pinline[0];
+	var right = colors.length == 2 && properties.pinlineRight ? properties.pinlineRight[0] : null;
+	var letter = multicolor ? 'M' : (colors.length == 1 ? left : (land ? 'L' : (type.includes('Artifact') ? 'A' : 'C')));
+	var legendary = type.includes('Legendary');
+	var rightHalf = {src:'/img/frames/maskRightHalf.png', name:'Right Half'};
+	var layers = [];
+	var add = (color, part, src, masks, bounds) => {
+		var layer = {name:(color ? showcaseColorNames[color] + ' ' : '') + part, src:src, masks:masks || []};
+		if (bounds) {
+			layer.bounds = Object.assign({}, bounds);
+		}
+		layers.push(layer);
+		return layer;
+	};
+
+	// color indicator
+	var pipFolder = '/img/frames/m15/ciPips/';
+	var pipMasks = [[], [null], [null, {src:pipFolder + 'secondHalf.svg', name:'Second Half'}], [null, {src:pipFolder + 'secondThird.svg', name:'Second Third'}, {src:pipFolder + 'thirdThird.svg', name:'Third Third'}]][pips.length];
+	for (var i = pips.length - 1; i >= 0; i --) {
+		add(pips[i], 'Pip', pipFolder + pips[i].toLowerCase() + '.svg', pipMasks[i] ? [pipMasks[i]] : []);
+	}
+	if (pips.length > 0) {
+		add('', 'Color Identity Pip Base', pipFolder + 'base.png', [], {x:0.0767, y:0.5748, width:0.0467, height:0.0334});
+	}
+	// transform icon (Double Feature's transform frames already have the circle)
+	if (info.side) {
+		var iconFolder = '/img/frames/m15/transform/icons/';
+		add('', 'Transform Icon', iconFolder + showcaseTransformIcon(info), [], {x:0.0594, y:0.0505, width:0.0734, height:0.0524});
+		if (pack != 'DoubleFeature') {
+			add('', 'Transform Circle', iconFolder + (pack == 'Fang' ? 'circleGold.png' : 'circle.png'), [], {x:0.0961 - 86/2010, y:0.0767 - 86/2814, width:172/2010, height:172/2814});
+		}
+	}
+
+	if (pack == 'EternalNight') {
+		var midFolder = '/img/frames/m15/mid/';
+		var accent = color => color == 'C' ? 'A' : color;
+		if (power) {
+			add(accent(letter), 'Power/Toughness', midFolder + accent(letter).toLowerCase() + 'pt.png', [], {x:0.7573, y:0.8848, width:0.188, height:0.0733});
+		}
+		var base = land ? 'L' : (type.includes('Artifact') ? 'A' : accent(letter));
+		if (legendary) {
+			var crownSrc = color => color == 'B' ? midFolder + 'bCrown.png' : '/img/frames/m15/crowns/m15Crown' + color + '.png';
+			var crownBounds = {x:0.0274, y:0.0191, width:0.9454, height:0.1667};
+			if (right) {
+				add(right, 'Legend Crown', crownSrc(right), [rightHalf], crownBounds);
+			}
+			add(left, 'Legend Crown', crownSrc(left), [], crownBounds);
+			add('', 'Legend Crown Border Cover', '/img/black.png', [], {x:0.0394, y:0.0277, width:0.9214, height:0.0177});
+		}
+		var midPinline = {src:'/img/frames/m15/regular/m15MaskPinline.png', name:'Pinline'};
+		if (right) {
+			add(right, 'Frame', midFolder + right.toLowerCase() + '.png', [Object.assign({}, midPinline), rightHalf]);
+		}
+		if (left != base) {
+			add(left, 'Frame', midFolder + left.toLowerCase() + '.png', [Object.assign({}, midPinline)]);
+		}
+		add(base, 'Frame', midFolder + base.toLowerCase() + '.png');
+	} else if (pack == 'OilSlick') {
+		var oilFolder = '/img/frames/m15/oilslick/';
+		var neutral = letter == 'L' ? 'C' : letter; // P/T box and crown have a colorless version instead of a land one
+		if (power) {
+			var oilPTBounds = {x:0.7573, y:0.8848, width:0.188, height:0.0733};
+			add(neutral, 'Power/Toughness', oilFolder + neutral.toLowerCase() + 'pt.png', [], oilPTBounds);
+			add('', 'Power/Toughness Cutout', oilFolder + 'ptcutout.png', [], oilPTBounds).erase = true;
+		}
+		if (legendary) {
+			if (right) {
+				add(right, 'Legendary Crown', oilFolder + right.toLowerCase() + 'Crown.png', [{src:oilFolder + 'm15OilSlickCrownMaskPinline.png', name:'Pinline'}, rightHalf]);
+			}
+			var oilCrown = right ? left : neutral;
+			add(oilCrown, 'Legendary Crown', oilFolder + oilCrown.toLowerCase() + 'Crown.png');
+			add('', 'Legendary Crown Cutout', oilFolder + 'crownCutout.png').erase = true;
+		}
+		if (right) {
+			add(right, 'Frame', oilFolder + 'm15OilSlickFrame' + right + '.png', [{src:oilFolder + 'm15OilSlickMaskPinline.png', name:'Pinline'}, rightHalf]);
+		}
+		var oilBase = right ? left : (letter == 'C' ? 'L' : letter);
+		add(oilBase, 'Frame', oilFolder + 'm15OilSlickFrame' + oilBase + '.png');
+	} else if (pack == 'DoubleFeature') {
+		var dblFolder = '/img/frames/doubleFeature/';
+		var dblLetter = letter == 'C' ? 'A' : letter;
+		if (power) {
+			add(dblLetter, 'Power/Toughness', dblFolder + 'pt/' + dblLetter.toLowerCase() + '.png', [], {x:1555/2010, y:2492/2814, width:353/2010, height:179/2814});
+		}
+		if (legendary) {
+			add(dblLetter, 'Legend Crown', dblFolder + (info.side ? 'transform/' : '') + 'crowns/' + dblLetter.toLowerCase() + '.png', [], {x:0, y:0, width:1, height:341/2814});
+		}
+		if (info.side) {
+			var transformLetter = land ? 'L' : dblLetter;
+			add(transformLetter, 'Frame', dblFolder + 'transform/' + transformLetter.toLowerCase() + '.png');
+		} else if (land && letter != 'L') {
+			if (right) {
+				add(right, 'Land Frame', dblFolder + right.toLowerCase() + 'l.png', [{src:'/img/frames/m15/regular/m15MaskPinline.png', name:'Pinline'}, rightHalf]);
+			}
+			var dblLand = right ? left : letter;
+			add(dblLand, 'Land Frame', dblFolder + dblLand.toLowerCase() + 'l.png');
+		} else {
+			add(dblLetter, 'Frame', dblFolder + dblLetter.toLowerCase() + '.png');
+		}
+	} else {
+		var fangFolder = '/img/frames/m15/fang/';
+		var fangLetter = letter == 'C' ? 'A' : letter;
+		if (power) {
+			add(fangLetter, 'Power/Toughness', fangFolder + 'pt/' + fangLetter.toLowerCase() + '.png', [], {x:0.76, y:0.8762, width:0.204, height:0.0781});
+		}
+		if (legendary) {
+			add(fangLetter, 'Legend Crown', fangFolder + 'crown/' + fangLetter.toLowerCase() + '.png', [], {x:0.0814, y:0.0191, width:0.838, height:0.021});
+		}
+		add(fangLetter, 'Frame', fangFolder + 'noStamp/' + fangLetter.toLowerCase() + '.png');
+	}
+	return layers;
 }

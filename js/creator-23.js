@@ -5008,6 +5008,7 @@ function processScryfallCard(card, responseCards) {
 			face.collector_number = card.collector_number;
 			face.lang = card.lang;
       face.layout = card.layout; // Add layout from parent card
+      face.frame_effects = face.frame_effects || card.frame_effects; // e.g. sunmoondfc, for the transform icons
 			if (card.lang != 'en' || face.printed_name) {
 				face.oracle_text = face.printed_text || face.oracle_text;
 				face.name = face.printed_name || face.name;
