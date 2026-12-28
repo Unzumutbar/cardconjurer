@@ -469,6 +469,15 @@ function loadManaSymbols(matchColor, manaSymbolPaths, size = [1, 1]) {
 		manaSymbol.height = size[1];
 		manaSymbol.image = new Image();
 		manaSymbol.image.crossOrigin = 'anonymous';
+		// A broken image makes drawImage throw, which would abort drawing the whole text. Forget the symbol so the default one is used instead.
+		manaSymbol.image.onerror = () => {
+			if (mana.get(manaSymbol.name) === manaSymbol) {
+				mana.delete(manaSymbol.name);
+				if (card.text) {
+					drawTextBuffer();
+				}
+			}
+		};
 		var manaSymbolPath = '/img/manaSymbols/' + manaSymbol.path;
 		if (!manaSymbolPath.includes('.png')) {
 			manaSymbolPath += '.svg';
