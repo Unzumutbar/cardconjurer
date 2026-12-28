@@ -2174,9 +2174,10 @@ async function autoBorderlessMarginBuild(colors, mana_cost, type_line, alt, toke
 // Eternal Night (MID), Oil Slick (ONE), Double Feature (DBL) and Fang (VOW) with the 1/8th inch
 // margin. Holo stamps are never added (Fang uses copies of its frames without the built-in stamp).
 // Transforming cards get the transform circle and icon; Double Feature has its own transform frames.
+// Oil Slick has its own frames for modal double-faced cards.
 var showcaseMarginFrames = {
 	EternalNightMargin: {pack:'EternalNight', version:'m15MID', margin:'black'},
-	OilSlickMargin: {pack:'OilSlick', version:'oilSlick', margin:'bottomBar'},
+	OilSlickMargin: {pack:'OilSlick', version:'oilSlick', modalPack:'OilSlickModal', modalVersion:'oilSlickModal', margin:'bottomBar'},
 	DoubleFeatureMargin: {pack:'DoubleFeature', version:'m15DBL', transformPack:'DoubleFeatureTransform', transformVersion:'m15DoubleFeatureTransformFront', margin:'black'},
 	FangMargin: {pack:'Fang', version:'m15Fang', margin:'black'}
 };
@@ -2205,13 +2206,18 @@ function getTransformInfo() {
 	var index = parseInt(document.querySelector('#import-index').value) || 0;
 	var face = faces[index];
 	if (title && face && plain(face.name) == title) {
-		var info = {title:title, side:null};
-		if (face.layout == 'transform') {
+		var info = {title:title, side:null, modal:null};
+		if (face.layout == 'transform' || face.layout == 'modal_dfc') {
 			// both faces of a card are listed one after the other, front first
-			var sameCard = other => other && other.layout == 'transform' && other.set == face.set && other.collector_number == face.collector_number && other.lang == face.lang && other.name != face.name;
+			var sameCard = other => other && other.layout == face.layout && other.set == face.set && other.collector_number == face.collector_number && other.lang == face.lang && other.name != face.name;
 			var back = sameCard(faces[index - 1]);
 			var otherFace = back ? faces[index - 1] : faces[index + 1];
-			info.side = back ? 'back' : 'front';
+			if (face.layout == 'modal_dfc') {
+				info.modal = back ? 'back' : 'front';
+				info.flipside = sameCard(otherFace) ? getFlipsideText(otherFace.type_line, otherFace.mana_cost, otherFace.oracle_text) : null;
+			} else {
+				info.side = back ? 'back' : 'front';
+			}
 			info.reversePT = !back && sameCard(otherFace) && otherFace.power ? otherFace.power + '/' + otherFace.toughness : '';
 			info.colors = face.colors || [];
 			info.pips = face.color_indicator || [];
@@ -2280,9 +2286,15 @@ async function autoShowcaseMarginBuild(frame, colors) {
 	var build = ++ showcaseBuildCount;
 	var config = showcaseMarginFrames[frame];
 	var info = getTransformInfo();
+	if (config.modalPack && !('modal' in info) && card.version == config.modalVersion) {
+		// not imported, but the modal layout was loaded by hand: keep it, and the side that was used
+		info = {side:null, modal:card.frames.some(item => item.name.includes('(Back)')) ? 'back' : 'front'};
+	}
+	var modal = Boolean(info.modal && config.modalPack);
 	var ownTransform = Boolean(info.side && config.transformPack);
-	var pack = ownTransform ? config.transformPack : config.pack;
-	var version = ownTransform ? config.transformVersion : config.version;
+	var pack = modal ? config.modalPack : (ownTransform ? config.transformPack : config.pack);
+	var version = modal ? config.modalVersion : (ownTransform ? config.transformVersion : config.version);
+	var changedVersion = card.version != version;
 	var editedText = Object.keys(card.text)[selectedTextIndex];
 	var layout = () => card.version + Object.keys(card.text).join();
 	var previousLayout = layout();
@@ -2298,6 +2310,10 @@ async function autoShowcaseMarginBuild(frame, colors) {
 		return; // a newer update has taken over
 	}
 	showcaseTransformText(info, ownTransform, config.pack);
+	if (modal && info.flipside && (changedVersion || !card.text.flipsideType.text && !card.text.flipSideReminder.text)) {
+		card.text.flipsideType.text = info.flipside.type;
+		card.text.flipSideReminder.text = info.flipside.reminder;
+	}
 
 	// back sides have no mana cost: use the colors from the import
 	if (colors.length == 0 && info.side == 'back' && info.colors) {
@@ -2401,6 +2417,13 @@ function showcaseMarginLayers(pack, colors, info, pips) {
 		add(base, 'Frame', midFolder + base.toLowerCase() + '.png');
 	} else if (pack == 'OilSlick') {
 		var oilFolder = '/img/frames/m15/oilslick/';
+		// modal double-faced cards have a front or back icon in the title bar, and a bar for the other face
+		var oilSide = info.modal ? (info.modal == 'back' ? 'Back' : 'Front') : '';
+		var oilLabel = oilSide ? ' (' + oilSide + ')' : '';
+		var oilFrame = color => oilSide ? oilFolder + 'modal/' + color.toLowerCase() + oilSide + '.png' : oilFolder + 'm15OilSlickFrame' + color + '.png';
+		var oilCrownSrc = color => oilFolder + (oilSide ? 'modal/' : '') + color.toLowerCase() + 'Crown' + oilSide + '.png';
+		var oilPinline = oilFolder + (oilSide ? 'modal/maskPinline.png' : 'm15OilSlickMaskPinline.png');
+		var oilCrownPinline = oilFolder + (oilSide ? 'modal/maskCrownPinline.png' : 'm15OilSlickCrownMaskPinline.png');
 		var neutral = letter == 'L' ? 'C' : letter; // P/T box and crown have a colorless version instead of a land one
 		if (power) {
 			var oilPTBounds = {x:0.7573, y:0.8848, width:0.188, height:0.0733};
@@ -2409,17 +2432,24 @@ function showcaseMarginLayers(pack, colors, info, pips) {
 		}
 		if (legendary) {
 			if (right) {
-				add(right, 'Legendary Crown', oilFolder + right.toLowerCase() + 'Crown.png', [{src:oilFolder + 'm15OilSlickCrownMaskPinline.png', name:'Pinline'}, rightHalf]);
+				add(right, 'Legendary Crown' + oilLabel, oilCrownSrc(right), [{src:oilCrownPinline, name:'Pinline'}, rightHalf]);
 			}
 			var oilCrown = right ? left : neutral;
-			add(oilCrown, 'Legendary Crown', oilFolder + oilCrown.toLowerCase() + 'Crown.png');
+			add(oilCrown, 'Legendary Crown' + oilLabel, oilCrownSrc(oilCrown));
 			add('', 'Legendary Crown Cutout', oilFolder + 'crownCutout.png').erase = true;
 		}
+		if (oilSide && card.text.flipSideReminder) {
+			// the bar has the colors of the mana cost or mana ability it shows
+			var symbols = (card.text.flipSideReminder.text.match(/\{[^}]*\}/g) || []).join('').toUpperCase();
+			var flipColors = ['W', 'U', 'B', 'R', 'G'].filter(color => new RegExp('[{/]' + color + '[/}]|\\{[WUBRG]?' + color + '[WUBRGP]?\\}').test(symbols));
+			var flipColor = flipColors.length > 1 ? 'M' : (flipColors[0] || (/land/i.test(card.text.flipsideType.text) ? 'L' : 'A'));
+			add(flipColor, 'Frame' + oilLabel, oilFrame(flipColor), [{src:oilFolder + 'modal/maskFlipside.png', name:'Flipside'}]);
+		}
 		if (right) {
-			add(right, 'Frame', oilFolder + 'm15OilSlickFrame' + right + '.png', [{src:oilFolder + 'm15OilSlickMaskPinline.png', name:'Pinline'}, rightHalf]);
+			add(right, 'Frame' + oilLabel, oilFrame(right), [{src:oilPinline, name:'Pinline'}, rightHalf]);
 		}
 		var oilBase = right ? left : (letter == 'C' ? 'L' : letter);
-		add(oilBase, 'Frame', oilFolder + 'm15OilSlickFrame' + oilBase + '.png');
+		add(oilBase, 'Frame' + oilLabel, oilFrame(oilBase));
 	} else if (pack == 'DoubleFeature') {
 		var dblFolder = '/img/frames/doubleFeature/';
 		var dblLetter = letter == 'C' ? 'A' : letter;

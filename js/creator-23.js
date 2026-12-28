@@ -4080,6 +4080,11 @@ function parseClassAbilities(text) {
     return abilities;
 }
 
+//What a modal DFC tells about its other face: the card type (short, as there is little room), and the mana cost (or a land's mana ability)
+function getFlipsideText(type, mana, rules) {
+	const manaAbility = (rules || '').split('\n').find(line => /\{T\}.*\{[WUBRGC]\}/.test(line));
+	return {type:(type || '').split(' — ')[0].replace(/\b(Legendary|Basic|Snow) /g, ''), reminder:mana || manaAbility || rules || ''};
+}
 function parseMultiFacedCards(card) {
     let [frontFace, backFace] = card.card_faces ?? []
     
@@ -4473,8 +4478,9 @@ function changeCardIndex() {
 
 		// Handle MDFC cards separately (they use flipsideType and flipSideReminder)
 		if (cardToImport.layout === 'modal_dfc' && card.text?.flipsideType && card.text?.flipSideReminder) {
-			card.text.flipsideType.text = langFontCode + flipData.back.type;
-			card.text.flipSideReminder.text = langFontCode + flipData.back.rules;
+			const flipside = getFlipsideText(flipData.back.type, flipData.back.mana, flipData.back.rules);
+			card.text.flipsideType.text = langFontCode + flipside.type;
+			card.text.flipSideReminder.text = langFontCode + flipside.reminder;
 		}
 		//Back Face (standard handling for other multi-faced cards)
 		else if (card.text?.title2 && card.text?.mana2) {

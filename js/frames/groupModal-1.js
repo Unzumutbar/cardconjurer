@@ -5,6 +5,7 @@ loadFramePacks([
 	{name:'Universes Beyond', value:'ModalUB'},
 	{name:'Borderless', value:'ModalBorderless'},
 	{name:'Extended Art', value:'ModalExtended'},
+	{name:'Oil Slick (ONE)', value:'OilSlickModal'},
 	{name:'Nickname', value:'ModalNickname'},
 	{name:'Short', value:'ModalShort'},
 	{name:'Short-Nickname', value:'ModalShortNickname'},

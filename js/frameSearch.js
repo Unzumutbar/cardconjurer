@@ -84,6 +84,7 @@ const frameNames = new Map ([
 	['Ravnica City (MOM)', 'Ravnica'],
 	['Tarkir Sketch (MOM)', 'Tarkir'],
 	['Oil Slick (ONE)', 'OilSlick'],
+	['Oil Slick: Modal DFC (ONE)', 'OilSlickModal'],
 	['Shattered Glass (BOT)', 'ShatteredGlass'],
 	['Stained Glass (DMU)', 'DMUStainedGlass'],
 	['Golden Age (SNC)', 'SNCGilded'],

@@ -37,6 +37,7 @@ loadFramePacks([
 	{name:'Ikoria Crystal (MOM)', value:'Crystal'},
 	{name:'Ravnica City (MOM)', value:'Ravnica'},
 	{name:'Oil Slick (ONE)', value:'OilSlick'},
+	{name:'Oil Slick: Modal DFC (ONE)', value:'OilSlickModal'},
 	{name:'Shattered Glass (BOT)', value:'ShatteredGlass'},
 	{name:'Stained Glass (DMU)', value:'DMUStainedGlass'},
 	{name:'Golden Age (SNC)', value:'SNCGilded'},
