@@ -4085,16 +4085,37 @@ function getFlipsideText(type, mana, rules) {
 	const manaAbility = (rules || '').split('\n').find(line => /\{T\}.*\{[WUBRGC]\}/.test(line));
 	return {type:(type || '').split(' — ')[0].replace(/\b(Legendary|Basic|Snow) /g, ''), reminder:mana || manaAbility || rules || ''};
 }
+//Finds the other face of an imported card face (a search can return the faces of several cards)
+function getOtherFace(face) {
+	const others = scryfallCard.filter(other => other.object === 'card_face' && other.name !== face.name);
+	return others.find(other => face.card_id && other.card_id === face.card_id) || others[0];
+}
+//Fills in the flipside texts of an imported modal DFC, whatever the frame version is called.
+//They are also remembered, so a frame that is loaded after the import gets them too (and none of a previous card).
+function importFlipsideText(cardToImport, langFontCode) {
+	let flipside = {type:'', reminder:''};
+	if (cardToImport.layout === 'modal_dfc') {
+		const back = cardToImport.card_faces ? cardToImport.card_faces[1] : getOtherFace(cardToImport);
+		if (back) {
+			flipside = getFlipsideText(back.type_line, back.mana_cost, back.oracle_text);
+			flipside.type = langFontCode + flipside.type;
+			flipside.reminder = langFontCode + flipside.reminder;
+		}
+	}
+	savedTextContents.flipsideType = flipside.type;
+	savedTextContents.flipSideReminder = flipside.reminder;
+	if (card.text?.flipsideType && card.text?.flipSideReminder) {
+		card.text.flipsideType.text = flipside.type;
+		card.text.flipSideReminder.text = flipside.reminder;
+	}
+}
 function parseMultiFacedCards(card) {
     let [frontFace, backFace] = card.card_faces ?? []
     
     if (card.object === "card_face") {
         // Battle cards: find faces from scryfallCard array
         frontFace = card;
-        backFace = scryfallCard.find(face => 
-            face.object === "card_face" && 
-            face.name !== card.name
-        );
+        backFace = getOtherFace(card);
     }
     
     if (!frontFace || !backFace) {
@@ -4424,6 +4445,7 @@ function changeCardIndex() {
 	//text
 	var langFontCode = "";
 	if (cardToImport.lang == "ph") {langFontCode = "{fontphyrexian}"}
+	importFlipsideText(cardToImport, langFontCode);
 	// Handle Multi Faced Card Layouts
 	const multiFacedVersions = ['flip', 'split', 'fuse', 'aftermath', 'adventure', 'omen', 'room', 'battle', 'transform', 'modal', 'prepare'];
 	const isMultiFacedVersion = multiFacedVersions.some(keyword => card.version.toLowerCase().includes(keyword));
@@ -4479,14 +4501,8 @@ function changeCardIndex() {
 			}
 		}
 
-		// Handle MDFC cards separately (they use flipsideType and flipSideReminder)
-		if (cardToImport.layout === 'modal_dfc' && card.text?.flipsideType && card.text?.flipSideReminder) {
-			const flipside = getFlipsideText(flipData.back.type, flipData.back.mana, flipData.back.rules);
-			card.text.flipsideType.text = langFontCode + flipside.type;
-			card.text.flipSideReminder.text = langFontCode + flipside.reminder;
-		}
-		//Back Face (standard handling for other multi-faced cards)
-		else if (card.text?.title2 && card.text?.mana2) {
+		//Back Face (standard handling; MDFC frames have flipside texts instead, see importFlipsideText)
+		if (!(cardToImport.layout === 'modal_dfc' && card.text?.flipsideType && card.text?.flipSideReminder) && card.text?.title2 && card.text?.mana2) {
 			card.text.title2.text = langFontCode + flipData.back.name;
 			// Skip importing back type for room cards AND battle cards
 			if (!cardToImport.type_line?.toLowerCase().includes('room')) {
@@ -5407,6 +5423,7 @@ function stretchSVGReal(data, frameObject) {
 function processScryfallCard(card, responseCards) {
 	if ('card_faces' in card) {
 		card.card_faces.forEach(face => {
+			face.card_id = card.id; // tells which faces belong together
 			face.set = card.set;
 			face.rarity = card.rarity;
 			face.collector_number = card.collector_number;
