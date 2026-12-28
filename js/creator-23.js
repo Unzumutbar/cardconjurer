@@ -4363,8 +4363,11 @@ function parseStationCard(oracleText) {
     };
 }
 
+//The face that was just imported, until the auto frame runs for it (see prideImportAgain)
+var pendingImportFace = null;
 function changeCardIndex() {
 	let cardToImport = scryfallCard[document.querySelector('#import-index').value];
+	pendingImportFace = cardToImport;
 	// Add debug logging for card Layout detection
 	console.log('Card layout:', cardToImport.layout);
 	console.log('Card version:', card.version);
@@ -5178,6 +5181,15 @@ async function loadCard(selectedCardKey) {
 			}
 		});
 		if (canvasesResized) {
+			//resizing cleared what these layouts had drawn (as in loadMarginVersion)
+			var loadedVersion = card.version || '';
+			if (loadedVersion.toLowerCase().includes('planeswalker') && typeof planeswalkerEdited == 'function' && card.planeswalker) {
+				planeswalkerEdited();
+			} else if (loadedVersion.toLowerCase().includes('saga') && typeof sagaEdited == 'function' && card.saga) {
+				sagaEdited();
+			} else if (loadedVersion.includes('class') && !loadedVersion.includes('classic') && typeof classEdited == 'function') {
+				classEdited();
+			}
 			drawTextBuffer();
 			drawFrames();
 			bottomInfoEdited();

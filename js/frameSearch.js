@@ -85,6 +85,8 @@ const frameNames = new Map ([
 	['Tarkir Sketch (MOM)', 'Tarkir'],
 	['Oil Slick (ONE)', 'OilSlick'],
 	['Oil Slick: Modal DFC (ONE)', 'OilSlickModal'],
+	['Oil Slick: Saga (ONE)', 'OilSlickSaga'],
+	['Oil Slick: Class (ONE)', 'OilSlickClass'],
 	['Shattered Glass (BOT)', 'ShatteredGlass'],
 	['Stained Glass (DMU)', 'DMUStainedGlass'],
 	['Golden Age (SNC)', 'SNCGilded'],
@@ -317,6 +319,12 @@ const frameNames = new Map ([
 	['Pride - Saga (Borderless)', 'PrideSagaBorderless'],
 	['Pride - Planeswalker (Borderless)', 'PridePlaneswalkerBorderless'],
 	['Pride - Planeswalker (Tall Borderless)', 'PridePlaneswalkerTallBorderless'],
+	['Pride - Transform (Regular)', 'PrideTransformRegular'],
+	['Pride - Transform (Borderless)', 'PrideTransformBorderless'],
+	['Pride - Transform (Borderless (Alt))', 'PrideTransformBorderlessAlt'],
+	['Pride - Modal DFC (Regular)', 'PrideModalRegular'],
+	['Pride - Modal DFC (Borderless)', 'PrideModalBorderless'],
+	['Pride - Modal DFC (Borderless (Alt))', 'PrideModalBorderlessAlt'],
 	['Pride - 1/8th Inch Margins', 'PrideMargin'],
 ]);
 

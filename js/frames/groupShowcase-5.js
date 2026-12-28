@@ -38,6 +38,8 @@ loadFramePacks([
 	{name:'Ravnica City (MOM)', value:'Ravnica'},
 	{name:'Oil Slick (ONE)', value:'OilSlick'},
 	{name:'Oil Slick: Modal DFC (ONE)', value:'OilSlickModal'},
+	{name:'Oil Slick: Saga (ONE)', value:'OilSlickSaga'},
+	{name:'Oil Slick: Class (ONE)', value:'OilSlickClass'},
 	{name:'Shattered Glass (BOT)', value:'ShatteredGlass'},
 	{name:'Stained Glass (DMU)', value:'DMUStainedGlass'},
 	{name:'Golden Age (SNC)', value:'SNCGilded'},

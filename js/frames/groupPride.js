@@ -8,6 +8,12 @@ loadFramePacks([
 	{name:'Saga (Borderless)', value:'PrideSagaBorderless'},
 	{name:'Planeswalker (Borderless)', value:'PridePlaneswalkerBorderless'},
 	{name:'Planeswalker (Tall Borderless)', value:'PridePlaneswalkerTallBorderless'},
+	{name:'Transform (Regular)', value:'PrideTransformRegular'},
+	{name:'Transform (Borderless)', value:'PrideTransformBorderless'},
+	{name:'Transform (Borderless (Alt))', value:'PrideTransformBorderlessAlt'},
+	{name:'Modal DFC (Regular)', value:'PrideModalRegular'},
+	{name:'Modal DFC (Borderless)', value:'PrideModalBorderless'},
+	{name:'Modal DFC (Borderless (Alt))', value:'PrideModalBorderlessAlt'},
 	{name:'1/8th Inch Margins', value:'PrideMargin'}
 ])
 

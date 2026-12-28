@@ -1636,7 +1636,11 @@ async function autoFrameUnified(frameType, colors, mana_cost, type_line, power) 
  * Main auto frame function triggered by UI
  * Detects card colors and builds appropriate frame
  */
+// The face this run was started for by an import, or null after any other change
+var autoFrameImport = null;
 function autoFrame() {
+	autoFrameImport = pendingImportFace;
+	pendingImportFace = null;
 	var frame = document.querySelector('#autoFrame').value;
 	if (frame == 'false') { autoFramePack = null; return; }
 
@@ -1896,20 +1900,206 @@ function prideSetTypeWidth(typeWidth) {
 	}
 	drawTextBuffer();
 }
+// ---- Transforming and modal double-faced cards ----
+// They get a badge with the icon at the start of the title bar; modal cards also get the bar for the
+// other face. These are separate frames, so they work on every Pride layout.
+
+// Like getTransformInfo(), but cards that weren't imported keep the kind of Pride frame (Transform or
+// Modal DFC) that was loaded by hand. Has to run before the layout is switched.
+function getPrideFaceInfo() {
+	var info = getTransformInfo();
+	var manual = card.version.match(/^pride(Transform|Modal)/);
+	if ('modal' in info) {
+		delete card.prideFace; // imported: the card data says what it is
+	} else if (manual) {
+		card.prideFace = manual[1].toLowerCase();
+	} else if (!card.text.title.prideFace) {
+		delete card.prideFace; // another layout was loaded since
+	}
+	if (card.prideFace) {
+		var side = card.frames.some(item => item.name.includes('(Back)')) ? 'back' : 'front';
+		info = Object.assign({}, info, card.prideFace == 'modal' ? {side:null, modal:side} : {side:info.side == 'back' ? 'back' : side});
+	}
+	// the texts would get lost when the layout is switched
+	info.texts = {};
+	['pt2', 'flipsideType', 'flipSideReminder'].forEach(key => info.texts[key] = card.text[key] ? card.text[key].text : '');
+	return info;
+}
+
+// An import can only fill in the text boxes the card has at that moment. When the auto frame then switches
+// between a normal, saga or planeswalker layout (common for the two faces of a card), the import is
+// repeated for the new text boxes. Returns true if it was; that has also started a new auto frame.
+async function prideImportAgain(face, previousText) {
+	var sameBoxes = ['rules', 'pt', 'loyalty'].every(key => key in card.text ? key in previousText : true);
+	// chapters and levels are made from the rules text, which only exists when coming from a normal layout
+	var missingRules = ('ability0' in card.text || 'level0c' in card.text) && !('rules' in previousText);
+	// the same object: no layout was loaded, so the import has already filled in these boxes
+	if (!face || card.text == previousText || sameBoxes && !missingRules) {
+		return false;
+	}
+	// the first planeswalker or saga after opening the page: wait for the script of its layout
+	var ready = () => (!card.version.includes('planeswalker') || (typeof planeswalkerEdited == 'function' && card.planeswalker)) && (!card.version.includes('saga') || (typeof sagaEdited == 'function' && card.saga)) && (!('level0c' in card.text) || typeof classEdited == 'function');
+	for (var i = 0; i < 100 && !ready(); i ++) {
+		await new Promise(resolve => setTimeout(resolve, 50));
+	}
+	if (face != scryfallCard[document.querySelector('#import-index').value]) {
+		return false; // another card was chosen in the meantime
+	}
+	changeCardIndex();
+	return true;
+}
+
+// Makes room for the badge in the title bar and adds the text boxes for the other face (or undoes both).
+// The original positions are kept on the text boxes, so they are gone when another layout is loaded.
+function prideFaceText(info, lightTextBox) {
+	var saga = card.version == 'sagaPrideBorderless';
+	var planeswalker = card.version.includes('planeswalker');
+	var mode = info.modal ? 'modal' : (info.side ? 'transform' : null);
+	var title = card.text.title;
+	var previous = title.prideFace;
+	if ((previous ? previous.mode : null) != mode) {
+		var editedText = Object.keys(card.text)[selectedTextIndex];
+		var textOptions = Object.assign({}, card.text);
+		if (previous) {
+			Object.assign(title, {x:previous.x, width:previous.width});
+			if (previous.rulesHeight && card.text.rules) {
+				card.text.rules.height = previous.rulesHeight;
+			}
+			delete title.prideFace;
+			['pt2', 'flipsideType', 'flipSideReminder'].forEach(key => delete textOptions[key]);
+		}
+		if (mode) {
+			title.prideFace = {mode:mode, x:title.x, width:title.width};
+			title.width = title.x + title.width - 0.16;
+			title.x = 0.16;
+			// sagas have their type line where these texts would be, planeswalkers have no reverse P/T
+			if (mode == 'modal' && !saga) {
+				if (card.text.rules) {
+					title.prideFace.rulesHeight = card.text.rules.height;
+					card.text.rules.height -= 0.0303;
+				}
+				textOptions.flipsideType = {name:'Flipside Type', text:'', x:0.078, y:0.892, width:0.354, height:0.0391, size:0.0234, oneLine:true, font:'belerenb', color:'white'};
+				textOptions.flipSideReminder = {name:'Flipside Text', text:'', x:0.078, y:0.892, width:0.354, height:0.0391, size:0.0258, oneLine:true, align:'right', color:'white'};
+			} else if (mode == 'transform' && !saga && !planeswalker) {
+				textOptions.pt2 = {name:'Reverse PT', text:'', x:0.086, y:0.842, width:0.838, height:0.0362, size:0.0291, oneLine:true, color:lightTextBox ? '#ddd' : '#aaa', align:'right', font:'belerenbsc'};
+			}
+		}
+		Object.keys(info.texts).forEach(key => savedTextContents[key] = info.texts[key]);
+		card.text = Object.assign({}, card.text);
+		Object.keys(info.texts).forEach(key => delete card.text[key]);
+		loadTextOptions(textOptions);
+		// keep editing the same text box
+		var editedIndex = Object.keys(card.text).indexOf(editedText);
+		if (editedIndex > 0) {
+			document.querySelector('#text-options').children[editedIndex].click();
+		}
+	}
+	if (mode == 'modal' && planeswalker) {
+		// the abilities have to end above the bar for the other face
+		var inputs = [0, 1, 2, 3].map(i => document.querySelector('#planeswalker-height-' + i)).filter(input => input);
+		var total = inputs.reduce((sum, input) => sum + (parseInt(input.value) || 0), 0);
+		var available = Math.floor((1866/2100 - card.text.ability0.y) * card.height);
+		if (total > available) {
+			inputs.forEach(input => input.value = Math.floor((parseInt(input.value) || 0) * available / total));
+			planeswalkerEdited();
+		}
+	}
+	if (card.text.pt2) {
+		if (info.side == 'back') {
+			card.text.pt2.text = '';
+		} else if (info.reversePT && !card.text.pt2.text) {
+			card.text.pt2.text = info.reversePT;
+		}
+	}
+	if (card.text.flipsideType && info.flipside && !card.text.flipsideType.text && !card.text.flipSideReminder.text) {
+		card.text.flipsideType.text = info.flipside.type;
+		card.text.flipSideReminder.text = info.flipside.reminder;
+	}
+}
+
+// Moves the type text to make room for a back side's color indicator (or undoes it).
+// Runs after prideSetTypeWidth(). Returns the colors to show.
+function prideFacePips(info) {
+	var pips = info.side == 'back' ? (info.pips || []).slice(0, 3) : [];
+	var type = card.text.type;
+	if (pips.length > 0) {
+		if (type.pridePipX === undefined) {
+			type.pridePipX = type.x;
+			type.pridePipRight = type.x + type.width;
+		}
+		type.x = 270/2010;
+		type.width = type.pridePipRight - type.x;
+	} else if (type.pridePipX !== undefined) {
+		type.x = type.pridePipX;
+		type.width = type.pridePipRight - type.x;
+		delete type.pridePipX;
+		delete type.pridePipRight;
+	}
+	drawTextBuffer();
+	return pips;
+}
+
+// The frames for double-faced cards: `top` goes above everything else, `cutout` below the legend crown
+// (it removes the end of the title bar that would stick out behind the badge).
+function prideFaceLayers(info, pips) {
+	var layers = {top:[], cutout:[]};
+	if (!info.side && !info.modal) {
+		return layers;
+	}
+	// planeswalkers have a higher title bar, and other layouts another type line
+	var titleOffset = card.version.includes('planeswalker') ? -27.3/2100 : 0;
+	var pipOffset = {planeswalkerBorderless:-8, planeswalkerTallBorderless:-146, prideTokenBorderless:234, sagaPrideBorderless:593}[card.version] || 0;
+	var folder = '/img/frames/m15/prideDFC/';
+	var badgeBounds = {x:30/1500, y:76/2100 + titleOffset, width:200/1500, height:170/2100};
+	if (info.modal) {
+		var label = info.modal == 'back' ? 'Back' : 'Front';
+		layers.top.push({name:'Modal Badge (' + label + ')', src:folder + 'modal' + label + '.png', masks:[], bounds:badgeBounds});
+		if (card.text.flipSideReminder) {
+			var color = getFlipsideColor();
+			layers.top.push({name:showcaseColorNames[color] + ' Flipside Bar', src:folder + 'flipside' + color + '.png', masks:[], bounds:{x:35/1500, y:1856/2100, width:680/1500, height:110/2100}});
+		}
+	} else {
+		layers.top.push({name:'Transform Icon (' + (info.side == 'back' ? 'Back' : 'Front') + ')', src:'/img/frames/m15/transform/icons/' + showcaseTransformIcon(info), masks:[], bounds:{x:0.0594, y:0.0505 + titleOffset, width:0.0734, height:0.0524}});
+		layers.top.push({name:'Transform Badge', src:folder + 'transform.png', masks:[], bounds:badgeBounds});
+	}
+	// color indicator: the first color fills it, the others cover a half or a third
+	var pipFolder = '/img/frames/m15/ciPips/';
+	var pipMasks = [[], [null], [null, 'secondHalf'], [null, 'secondThird', 'thirdThird']][pips.length];
+	for (var i = pips.length - 1; i >= 0; i --) {
+		layers.top.push({name:showcaseColorNames[pips[i]] + ' Pip', src:pipFolder + pips[i].toLowerCase() + '.svg', masks:pipMasks[i] ? [{src:pipFolder + pipMasks[i] + '.svg', name:pipMasks[i]}] : [], bounds:{x:0, y:pipOffset/2100, width:1, height:1}, ogBounds:{x:0, y:0, width:1, height:1}});
+	}
+	if (pips.length > 0) {
+		layers.top.push({name:'Color Identity Pip Base', src:pipFolder + 'base.png', masks:[], bounds:{x:0.0767, y:0.5748 + pipOffset/2100, width:0.0467, height:0.0334}});
+	}
+	layers.cutout.push({name:'Badge Cutout', src:'/img/black.png', masks:[], bounds:{x:60/1500, y:78/2100 + titleOffset, width:84/1500, height:167/2100}, erase:true});
+	return layers;
+}
 async function autoPridePlaneswalkerFrame(colors, mana_cost, type_line, pack, coloredTitle, margin, prideBorder) {
 	var version = pack == 'PridePlaneswalkerTallBorderless' ? 'planeswalkerTallBorderless' : 'planeswalkerBorderless';
+	var info = getPrideFaceInfo();
 	// with "Auto load frame version" on, a pack that loads later reloads the layout and turns the
 	// margin off again, so for the margin options the pack is loaded (and awaited) here first
+	var previousText = card.text;
+	var importedFace = autoFrameImport;
 	if (card.version != version || (margin && autoFramePack != pack)) {
 		await loadPrideFrameVersion(pack);
+	}
+	if (await prideImportAgain(importedFace, previousText)) {
+		return;
 	}
 	if (margin) {
 		await prideEnableMargin();
 	}
+	prideFaceText(info);
+	if (colors.length == 0 && info.side == 'back' && info.colors) {
+		colors = info.colors; // back sides have no mana cost: use the colors from the import
+	}
+	var faceLayers = prideFaceLayers(info, prideFacePips(info));
 	var frames = card.frames.filter(frame => frame.name.includes('Extension'));
 	if (margin) {
 		prideAddExtension(frames, margin);
 	}
+	frames = [...faceLayers.top, ...frames, ...faceLayers.cutout];
 
 	//clear the draggable frames
 	card.frames = [];
@@ -1944,10 +2134,11 @@ async function autoPridePlaneswalkerFrame(colors, mana_cost, type_line, pack, co
 	card.frames.reverse();
 }
 // Splits a saga's rules text ("I, II \u2014 ...") into the saga chapters. Each rules text is only
-// converted once, so switching layouts back and forth keeps edits made to the chapters.
+// converted once, so switching layouts back and forth keeps edits made to the chapters
+// (unless the card was just imported, which cleared them).
 var prideSagaConvertedRules = '';
-function prideSagaFromRules(rulesText) {
-	if (!rulesText || rulesText == prideSagaConvertedRules) {
+function prideSagaFromRules(rulesText, imported) {
+	if (!rulesText || !imported && rulesText == prideSagaConvertedRules) {
 		return;
 	}
 	var plainText = rulesText.replace(/\{\/?i\}/g, '').trim();
@@ -1974,12 +2165,18 @@ async function autoPrideBorderlessFrame(colors, mana_cost, type_line, power, alt
 	// (the type width is set the same way: a later layout reload would reset it)
 	var token = pack == 'PrideTokenBorderless';
 	var saga = pack == 'PrideSagaBorderless';
-	if (card.version.includes('planeswalker') || token != (card.version == 'prideTokenBorderless') || saga != (card.version == 'sagaPrideBorderless') || ((margin || typeWidth) && autoFramePack != pack)) {
+	var info = getPrideFaceInfo();
+	if (card.version.includes('planeswalker') || /^pride(Transform|Modal)/.test(card.version) || token != (card.version == 'prideTokenBorderless') || saga != (card.version == 'sagaPrideBorderless') || ((margin || typeWidth) && autoFramePack != pack)) {
+		var previousText = card.text;
+		var importedFace = autoFrameImport;
 		var previousRules = card.text.rules ? card.text.rules.text : '';
 		await loadPrideFrameVersion(pack);
 		power = card.text.pt ? card.text.pt.text : '';
 		if (saga) {
-			prideSagaFromRules(previousRules);
+			prideSagaFromRules(previousRules, importedFace);
+		}
+		if (await prideImportAgain(importedFace, previousText)) {
+			return;
 		}
 	}
 	if (margin) {
@@ -1988,6 +2185,14 @@ async function autoPrideBorderlessFrame(colors, mana_cost, type_line, power, alt
 			sagaEdited(); // the margin resized the canvas the chapters are drawn on
 		}
 	}
+	prideFaceText(info, !alt);
+	if (colors.length == 0 && info.side == 'back' && info.colors) {
+		colors = info.colors; // back sides have no mana cost: use the colors from the import
+	}
+	if (alt) {
+		prideSetTypeWidth(typeWidth);
+	}
+	var faceLayers = prideFaceLayers(info, prideFacePips(info));
 	var frames = card.frames.filter(frame => frame.name.includes('Extension'));
 	if (margin) {
 		prideAddExtension(frames, margin);
@@ -2054,6 +2259,7 @@ async function autoPrideBorderlessFrame(colors, mana_cost, type_line, power, alt
 			}
 		}
 	}
+	frames.push(...faceLayers.cutout);
 	if (coloredTitle) {
 		// keep the Pride pinline on top of the colored title bar
 		frames.push({name:'Pride Frame', src:prideSrc, masks:[pinlineMask]});
@@ -2067,9 +2273,7 @@ async function autoPrideBorderlessFrame(colors, mana_cost, type_line, power, alt
 		frames.push({name:'Title Cutout', src:'/img/black.png', masks:[titleMask], erase:true});
 	}
 	frames.push({name:prideBaseName, src:prideBaseSrc, masks:[]});
-	if (alt) {
-		prideSetTypeWidth(typeWidth);
-	}
+	frames = [...faceLayers.top, ...frames];
 
 	card.frames = frames;
 	card.frames.reverse();
@@ -2174,10 +2378,10 @@ async function autoBorderlessMarginBuild(colors, mana_cost, type_line, alt, toke
 // Eternal Night (MID), Oil Slick (ONE), Double Feature (DBL) and Fang (VOW) with the 1/8th inch
 // margin. Holo stamps are never added (Fang uses copies of its frames without the built-in stamp).
 // Transforming cards get the transform circle and icon; Double Feature has its own transform frames.
-// Oil Slick has its own frames for modal double-faced cards.
+// Oil Slick has its own frames for modal double-faced cards, Sagas and Classes.
 var showcaseMarginFrames = {
 	EternalNightMargin: {pack:'EternalNight', version:'m15MID', margin:'black'},
-	OilSlickMargin: {pack:'OilSlick', version:'oilSlick', modalPack:'OilSlickModal', modalVersion:'oilSlickModal', margin:'bottomBar'},
+	OilSlickMargin: {pack:'OilSlick', version:'oilSlick', modalPack:'OilSlickModal', modalVersion:'oilSlickModal', sagaPack:'OilSlickSaga', sagaVersion:'sagaOilSlick', classPack:'OilSlickClass', classVersion:'classOilSlick', margin:'bottomBar'},
 	DoubleFeatureMargin: {pack:'DoubleFeature', version:'m15DBL', transformPack:'DoubleFeatureTransform', transformVersion:'m15DoubleFeatureTransformFront', margin:'black'},
 	FangMargin: {pack:'Fang', version:'m15Fang', margin:'black'}
 };
@@ -2240,6 +2444,13 @@ function getTransformInfo() {
 	return {side:null};
 }
 
+// The bar for a modal card's other face has the colors of the mana cost or mana ability it shows
+function getFlipsideColor() {
+	var symbols = (card.text.flipSideReminder.text.match(/\{[^}]*\}/g) || []).join('').toUpperCase();
+	var flipColors = ['W', 'U', 'B', 'R', 'G'].filter(color => new RegExp('[{/]' + color + '[/}]|\\{[WUBRG]?' + color + '[WUBRGP]?\\}').test(symbols));
+	return flipColors.length > 1 ? 'M' : (flipColors[0] || (/land/i.test(card.text.flipsideType.text) ? 'L' : 'A'));
+}
+
 // [front icon, back icon] for the kinds of transforming cards
 function showcaseTransformIcon(info) {
 	var icons = {sunmoondfc:['sun.svg', 'moon.svg'], compasslanddfc:['compass.svg', 'land.svg'], originpwdfc:['spark.svg', 'planeswalker.svg'], mooneldrazidfc:['fullmoon.svg', 'emrakul.svg'], fandfc:['fanClosed.svg', 'fanOpen.svg']};
@@ -2251,7 +2462,16 @@ function showcaseTransformIcon(info) {
 // Double Feature's transform layout already has them.
 function showcaseTransformText(info, ownLayout, pack) {
 	var key = ownLayout ? 'reminder' : 'pt2';
-	if (!ownLayout) {
+	if (info.special) {
+		// no room for the reverse P/T: the type line is there
+		if (info.side && card.text.title.x != 0.16) {
+			card.showcaseTitle = {x:card.text.title.x, width:card.text.title.width};
+			card.text.title.x = 0.16;
+			card.text.title.width = 0.7547;
+		} else if (!info.side && card.text.title.x == 0.16 && card.showcaseTitle) {
+			Object.assign(card.text.title, card.showcaseTitle);
+		}
+	} else if (!ownLayout) {
 		if (info.side && !card.text.pt2) {
 			card.showcaseTitle = {x:card.text.title.x, width:card.text.title.width};
 			card.text.title.x = 0.16;
@@ -2282,6 +2502,27 @@ function showcaseTransformText(info, ownLayout, pack) {
 	}
 }
 
+// Splits a Class card's rules text into its levels. Like for sagas, each rules text is only converted
+// once, so switching layouts back and forth keeps edits made to the levels.
+var showcaseClassConvertedRules = '';
+function showcaseClassFromRules(rulesText, imported) {
+	if (!rulesText || !imported && rulesText == showcaseClassConvertedRules) {
+		return;
+	}
+	var levels = parseClassAbilities(rulesText.replace(/\{\/?i\}/g, '').trim()).slice(0, 4);
+	if (levels.length == 0) {
+		return;
+	}
+	showcaseClassConvertedRules = rulesText;
+	for (var i = 0; i < 4; i ++) {
+		card.text['level' + i + 'c'].text = levels[i] ? levels[i].ability.replace('(', '{i}(').replace(')', '){/i}') : '';
+		if (i > 0) {
+			card.text['level' + i + 'a'].text = levels[i] ? levels[i].cost : '';
+			card.text['level' + i + 'b'].text = levels[i] ? 'Level ' + (i + 1) : '';
+		}
+	}
+}
+
 async function autoShowcaseMarginBuild(frame, colors) {
 	var build = ++ showcaseBuildCount;
 	var config = showcaseMarginFrames[frame];
@@ -2294,6 +2535,25 @@ async function autoShowcaseMarginBuild(frame, colors) {
 	var ownTransform = Boolean(info.side && config.transformPack);
 	var pack = modal ? config.modalPack : (ownTransform ? config.transformPack : config.pack);
 	var version = modal ? config.modalVersion : (ownTransform ? config.transformVersion : config.version);
+	// Sagas and Classes (a layout loaded by hand is kept while there is no type yet);
+	// saga creatures have a P/T box and rules text, so they keep the normal frame
+	var typeLine = card.text.type.text;
+	var special = null;
+	if (config.sagaPack && !modal && !/\bcreature\b/i.test(typeLine)) {
+		if (/\bsaga\b/i.test(typeLine) || !typeLine.trim() && card.version == config.sagaVersion) {
+			special = 'saga';
+		} else if (/\bclass\b/i.test(typeLine) || !typeLine.trim() && card.version == config.classVersion) {
+			special = 'class';
+		}
+	}
+	if (special) {
+		pack = config[special + 'Pack'];
+		version = config[special + 'Version'];
+	}
+	info = Object.assign({}, info, {special:special});
+	var importedFace = autoFrameImport;
+	var previousText = card.text;
+	var previousRules = card.text.rules ? card.text.rules.text : '';
 	var changedVersion = card.version != version;
 	var editedText = Object.keys(card.text)[selectedTextIndex];
 	var layout = () => card.version + Object.keys(card.text).join();
@@ -2302,12 +2562,26 @@ async function autoShowcaseMarginBuild(frame, colors) {
 	if (card.version != version) {
 		await loadPrideFrameVersion(pack);
 		delete card.showcasePipType; // the type text is back at its normal position
+		if (special == 'saga') {
+			prideSagaFromRules(previousRules, importedFace);
+		} else if (special == 'class') {
+			showcaseClassFromRules(previousRules, importedFace);
+		}
+		if (await prideImportAgain(importedFace, previousText)) {
+			return;
+		}
 	} else if (autoFramePack != pack) {
 		await loadPrideFrameVersion(pack, false);
 	}
 	await prideEnableMargin();
 	if (build != showcaseBuildCount || document.querySelector('#autoFrame').value != frame) {
 		return; // a newer update has taken over
+	}
+	// the margin resized the canvas the chapters or levels are drawn on
+	if (special == 'saga') {
+		sagaEdited();
+	} else if (special == 'class') {
+		classEdited();
 	}
 	showcaseTransformText(info, ownTransform, config.pack);
 	if (modal && info.flipside && (changedVersion || !card.text.flipsideType.text && !card.text.flipSideReminder.text)) {
@@ -2376,11 +2650,15 @@ function showcaseMarginLayers(pack, colors, info, pips) {
 	// color indicator
 	var pipFolder = '/img/frames/m15/ciPips/';
 	var pipMasks = [[], [null], [null, {src:pipFolder + 'secondHalf.svg', name:'Second Half'}], [null, {src:pipFolder + 'secondThird.svg', name:'Second Third'}, {src:pipFolder + 'thirdThird.svg', name:'Third Third'}]][pips.length];
+	var pipOffset = info.special ? 593/2100 : 0; // the type line of Sagas and Classes is lower
 	for (var i = pips.length - 1; i >= 0; i --) {
-		add(pips[i], 'Pip', pipFolder + pips[i].toLowerCase() + '.svg', pipMasks[i] ? [pipMasks[i]] : []);
+		var pip = add(pips[i], 'Pip', pipFolder + pips[i].toLowerCase() + '.svg', pipMasks[i] ? [pipMasks[i]] : [], pipOffset ? {x:0, y:pipOffset, width:1, height:1} : null);
+		if (pipOffset) {
+			pip.ogBounds = {x:0, y:0, width:1, height:1}; // moves the masks along
+		}
 	}
 	if (pips.length > 0) {
-		add('', 'Color Identity Pip Base', pipFolder + 'base.png', [], {x:0.0767, y:0.5748, width:0.0467, height:0.0334});
+		add('', 'Color Identity Pip Base', pipFolder + 'base.png', [], {x:0.0767, y:0.5748 + pipOffset, width:0.0467, height:0.0334});
 	}
 	// transform icon (Double Feature's transform frames already have the circle)
 	if (info.side) {
@@ -2420,9 +2698,9 @@ function showcaseMarginLayers(pack, colors, info, pips) {
 		// modal double-faced cards have a front or back icon in the title bar, and a bar for the other face
 		var oilSide = info.modal ? (info.modal == 'back' ? 'Back' : 'Front') : '';
 		var oilLabel = oilSide ? ' (' + oilSide + ')' : '';
-		var oilFrame = color => oilSide ? oilFolder + 'modal/' + color.toLowerCase() + oilSide + '.png' : oilFolder + 'm15OilSlickFrame' + color + '.png';
+		var oilFrame = color => info.special ? oilFolder + info.special + '/' + color.toLowerCase() + '.png' : oilSide ? oilFolder + 'modal/' + color.toLowerCase() + oilSide + '.png' : oilFolder + 'm15OilSlickFrame' + color + '.png';
 		var oilCrownSrc = color => oilFolder + (oilSide ? 'modal/' : '') + color.toLowerCase() + 'Crown' + oilSide + '.png';
-		var oilPinline = oilFolder + (oilSide ? 'modal/maskPinline.png' : 'm15OilSlickMaskPinline.png');
+		var oilPinline = oilFolder + (info.special ? info.special + '/maskPinline.png' : oilSide ? 'modal/maskPinline.png' : 'm15OilSlickMaskPinline.png');
 		var oilCrownPinline = oilFolder + (oilSide ? 'modal/maskCrownPinline.png' : 'm15OilSlickCrownMaskPinline.png');
 		var neutral = letter == 'L' ? 'C' : letter; // P/T box and crown have a colorless version instead of a land one
 		if (power) {
@@ -2439,10 +2717,7 @@ function showcaseMarginLayers(pack, colors, info, pips) {
 			add('', 'Legendary Crown Cutout', oilFolder + 'crownCutout.png').erase = true;
 		}
 		if (oilSide && card.text.flipSideReminder) {
-			// the bar has the colors of the mana cost or mana ability it shows
-			var symbols = (card.text.flipSideReminder.text.match(/\{[^}]*\}/g) || []).join('').toUpperCase();
-			var flipColors = ['W', 'U', 'B', 'R', 'G'].filter(color => new RegExp('[{/]' + color + '[/}]|\\{[WUBRG]?' + color + '[WUBRGP]?\\}').test(symbols));
-			var flipColor = flipColors.length > 1 ? 'M' : (flipColors[0] || (/land/i.test(card.text.flipsideType.text) ? 'L' : 'A'));
+			var flipColor = getFlipsideColor();
 			add(flipColor, 'Frame' + oilLabel, oilFrame(flipColor), [{src:oilFolder + 'modal/maskFlipside.png', name:'Flipside'}]);
 		}
 		if (right) {

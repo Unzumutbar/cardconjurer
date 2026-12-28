@@ -10,6 +10,7 @@ loadFramePacks([
 
 	{name:'Showcase Frames', value:'disabled'},
 	{name:'Scrolls of Middle-earth (LTR)', value:'SagaLTR'},
+	{name:'Oil Slick (ONE)', value:'OilSlickSaga'},
 
 	{name:'Addons', value:'disabled'},
 	{name:'Legend Crowns', value:'M15LegendCrowns'},

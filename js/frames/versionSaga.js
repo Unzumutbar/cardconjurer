@@ -30,7 +30,7 @@ if (!loadedVersions.includes('/js/frames/versionSaga.js')) {
 			<input id='saga-chapters-3' type='number' class='input' oninput='sagaEdited();' min='0' max='6' step='1'>
 		</div>
 	</div>`;
-	if (!card.saga) {
+	if (!card.saga || !card.saga.count) {
 		card.saga = {abilities:[1, 1, 1, 0], count:3, x:(card.version === "oldSaga" ? 0.1114 : 0.1), width:(card.version === "oldSaga" ? 0.3727 : 0.3947)};
 	} else {
 		card.saga.x = (card.version === "oldSaga" ? 0.1114 : 0.1);
@@ -44,7 +44,7 @@ if (!loadedVersions.includes('/js/frames/versionSaga.js')) {
 	sagaChapter.onload = sagaDivider.onload = sagaEdited;
 	updateAbilityHeights();
 } else {
-	if (!card.saga) {
+	if (!card.saga || !card.saga.count) {
 		card.saga = {abilities:[1, 1, 1, 0], count:3, x:(card.version === "oldSaga" ? 0.1114 : 0.1), width:(card.version === "oldSaga" ? 0.3727 : 0.3947)};
 	} else {
 		card.saga.x = (card.version === "oldSaga" ? 0.1114 : 0.1);
@@ -53,7 +53,19 @@ if (!loadedVersions.includes('/js/frames/versionSaga.js')) {
 	updateAbilityHeights();
 }
 
+	//use the version's own chapter symbol and numeral color
+function getSagaStyle() {
+	switch (card.version) {
+		case 'sagaOilSlick': return {chapter: '/img/frames/m15/oilslick/saga/chapter.png', color: '#d4d5d6'};
+		default: return {chapter: '/img/frames/saga/sagaChapter.png', color: 'black'};
+	}
+}
+
 function sagaEdited() {
+	const sagaStyle = getSagaStyle();
+	if (!sagaChapter.src.endsWith(sagaStyle.chapter)) {
+		setImageUrl(sagaChapter, sagaStyle.chapter);
+	}
 	//gather data
 	card.saga.abilities[0] = document.querySelector('#saga-chapters-0').value;
 	card.saga.abilities[1] = document.querySelector('#saga-chapters-1').value;
@@ -75,6 +87,7 @@ function sagaEdited() {
 	sagaContext.clearRect(0, 0, sagaCanvas.width, sagaCanvas.height);
 	sagaContext.font = 'normal normal 550 ' + scaleHeight(0.0324) + 'px plantinsemibold';
 	sagaContext.textAlign = 'center';
+	sagaContext.fillStyle = sagaStyle.color;
 	var sagaCount = 1;
 	for (var i = 0; i < card.saga.count; i ++) {
 		var x = scaleX(card.saga.x);
