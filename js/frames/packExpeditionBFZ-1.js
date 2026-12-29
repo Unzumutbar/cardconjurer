@@ -1,5 +1,7 @@
 //Create objects for common properties across available frames
 var masks = [{src:'/img/frames/expedition/bfz/expeditionMaskPinline.png', name:'Pinline'}, {src:'/img/frames/m15/regular/m15MaskTitle.png', name:'Title'}, {src:'/img/frames/expedition/bfz/expeditionMaskType.png', name:'Type'}, {src:'/img/frames/expedition/bfz/expeditionMaskTextbox.png', name:'Rules'}, {src:'/img/frames/expedition/bfz/expeditionMaskFrame.png', name:'Frame'}, {src:'/img/frames/m15/regular/m15MaskBorder.png', name:'Border'}];
+var ptBounds = {x:0.7573, y:0.8848, width:0.188, height:0.0733};
+var crownBounds = {x:0.0274, y:0.0191, width:0.9454, height:0.1667};
 //defines available frames
 availableFrames = [
 	{name:'White Frame', src:'/img/frames/expedition/bfz/expeditionFrameW.png', masks:masks},
@@ -9,7 +11,25 @@ availableFrames = [
 	{name:'Green Frame', src:'/img/frames/expedition/bfz/expeditionFrameG.png', masks:masks},
 	{name:'Multicolored Frame', src:'/img/frames/expedition/bfz/expeditionFrameM.png', masks:masks},
 	{name:'Land Frame', src:'/img/frames/expedition/bfz/expeditionFrameL.png', masks:masks},
-	{name:'Colorless Frame', src:'/img/frames/expedition/bfz/expeditionFrameA.png', masks:masks}
+	{name:'Colorless Frame', src:'/img/frames/expedition/bfz/expeditionFrameA.png', masks:masks},
+	{name:'White Power/Toughness', src:'/img/frames/m15/regular/m15PTW.png', bounds:ptBounds},
+	{name:'Blue Power/Toughness', src:'/img/frames/m15/regular/m15PTU.png', bounds:ptBounds},
+	{name:'Black Power/Toughness', src:'/img/frames/m15/regular/m15PTB.png', bounds:ptBounds},
+	{name:'Red Power/Toughness', src:'/img/frames/m15/regular/m15PTR.png', bounds:ptBounds},
+	{name:'Green Power/Toughness', src:'/img/frames/m15/regular/m15PTG.png', bounds:ptBounds},
+	{name:'Multicolored Power/Toughness', src:'/img/frames/m15/regular/m15PTM.png', bounds:ptBounds},
+	{name:'Artifact Power/Toughness', src:'/img/frames/m15/regular/m15PTA.png', bounds:ptBounds},
+	{name:'Colorless Power/Toughness', src:'/img/frames/m15/regular/m15PTC.png', bounds:ptBounds},
+	{name:'White Legend Crown', src:'/img/frames/m15/crowns/m15CrownW.png', bounds:crownBounds},
+	{name:'Blue Legend Crown', src:'/img/frames/m15/crowns/m15CrownU.png', bounds:crownBounds},
+	{name:'Black Legend Crown', src:'/img/frames/m15/crowns/m15CrownB.png', bounds:crownBounds},
+	{name:'Red Legend Crown', src:'/img/frames/m15/crowns/m15CrownR.png', bounds:crownBounds},
+	{name:'Green Legend Crown', src:'/img/frames/m15/crowns/m15CrownG.png', bounds:crownBounds},
+	{name:'Multicolored Legend Crown', src:'/img/frames/m15/crowns/m15CrownM.png', bounds:crownBounds},
+	{name:'Artifact Legend Crown', src:'/img/frames/m15/crowns/m15CrownA.png', bounds:crownBounds},
+	{name:'Land Legend Crown', src:'/img/frames/m15/crowns/m15CrownL.png', bounds:crownBounds},
+	{name:'Colorless Legend Crown', src:'/img/frames/m15/crowns/m15CrownC.png', bounds:crownBounds},
+	{name:'Legend Crown Border Cover (Place this under crown layer)', src:'/img/black.png', bounds:{x:0.0394, y:0.0277, width:0.9214, height:0.0177}}
 ];
 //disables/enables the "Load Frame Version" button
 document.querySelector('#loadFrameVersion').disabled = false;
@@ -34,6 +54,7 @@ document.querySelector('#loadFrameVersion').onclick = async function() {
 		title: {name:'Title', text:'', x:0.0854, y:0.0522, width:0.8292, height:0.0543, oneLine:true, font:'belerenb', size:0.0381},
 		type: {name:'Type', text:'', x:0.0854, y:0.8196, width:0.8292, height:0.0543, oneLine:true, font:'belerenb', size:0.0324},
 		rules: {name:'Rules Text', text:'', x:0.09, y:0.5996, width:0.82, height:0.2072, size:0.0362},
+		pt: {name:'Power/Toughness', text:'', x:0.7928, y:0.902, width:0.1367, height:0.0372, size:0.0372, font:'belerenbsc', oneLine:true, align:'center'}
 	});
 }
 //loads available frames

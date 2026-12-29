@@ -1873,21 +1873,27 @@ var blackExtension = {name:'Black Extension', src:'/img/frames/margins/blackBord
 var borderlessBottomBarExtension = {name:'Borderless Extension (Bottom Bar)', src:'/img/frames/margins/borderlessBottomBarExtension.png', masks:[], bounds:{x:-0.044, y:-1/35, width:1.088, height:37/35}};
 // margin: 'pride' adds the Pride Borderless Extension, 'black' the Black Extension, 'bottomBar' the
 // Borderless Extension (Bottom Bar), 'prideBordered' the Pride Extension for frames with a full border,
-// 'mystical' and 'mysticalPride' the Mystical Archive ones, anything else the regular Borderless Extension.
+// 'mystical' and 'mysticalPride' the Mystical Archive ones, 'none' no extension, anything else the regular Borderless Extension.
 // They replace each other, so switching between options doesn't stack them.
 var prideBorderedExtension = {name:'Pride Extension', src:'/img/frames/margins/prideBorderExtension.png', masks:[], bounds:{x:-0.044, y:-1/35, width:1.088, height:37/35}};
 var prideMysticalExtension = {name:'Pride Mystical Archive Extension', src:'/img/frames/mysticalArchive/pride/margin.png', masks:[], bounds:{x:-0.044, y:-1/35, width:2186/2010, height:2974/2814}};
 var prideMysticalBorderExtension = {name:'Pride Mystical Archive Extension (Pride Border)', src:'/img/frames/mysticalArchive/pride/marginPrideBorder.png', masks:[], bounds:{x:-0.044, y:-1/35, width:2186/2010, height:2974/2814}};
 function prideAddExtension(frames, margin) {
 	var extensions = {regular:prideBorderlessExtension, pride:pridePrideBorderlessExtension, black:blackExtension, bottomBar:borderlessBottomBarExtension, prideBordered:prideBorderedExtension, mystical:prideMysticalExtension, mysticalPride:prideMysticalBorderExtension};
-	var wanted = extensions[margin] || prideBorderlessExtension;
+	var wanted = margin == 'none' ? null : (extensions[margin] || prideBorderlessExtension);
+	// the Mystical Archive margins depend on the card's colors and are added again when needed
+	for (var i = frames.length - 1; i >= 0; i --) {
+		if (frames[i].src.includes('/mysticalArchive/margin/')) {
+			frames.splice(i, 1);
+		}
+	}
 	Object.values(extensions).filter(other => other != wanted).forEach(other => {
 		var index = frames.findIndex(frame => frame.name == other.name && frame.src.includes(other.src));
 		if (index != -1) {
 			frames.splice(index, 1);
 		}
 	});
-	if (!frames.some(frame => frame.name == wanted.name)) {
+	if (margin != 'none' && !frames.some(frame => frame.name == wanted.name)) {
 		frames.push(Object.assign({}, wanted));
 	}
 }
@@ -1913,7 +1919,7 @@ function prideSetTypeWidth(typeWidth) {
 // Modal DFC) that was loaded by hand. Has to run before the layout is switched.
 function getPrideFaceInfo() {
 	var info = getTransformInfo();
-	var manual = card.version.match(/^pride(Transform|Modal)/);
+	var manual = card.version.match(/^(?:pride|expeditionZNR|expeditionBFZ|mysticalArchive)(Transform|Modal)/);
 	if ('modal' in info) {
 		delete card.prideFace; // imported: the card data says what it is
 	} else if (manual) {
@@ -2058,7 +2064,7 @@ function prideFaceLayers(info, pips) {
 	}
 	// planeswalkers have a higher title bar, and other layouts another type line
 	var titleOffset = card.version.includes('planeswalker') ? -27.3/2100 : 0;
-	var pipOffset = {planeswalkerBorderless:-8, planeswalkerTallBorderless:-146, prideTokenBorderless:234, sagaPrideBorderless:593, prideExpeditionZNR:532, prideExpeditionBFZ:532}[card.version] || 0;
+	var pipOffset = {planeswalkerBorderless:-8, planeswalkerTallBorderless:-146, prideTokenBorderless:234, sagaPrideBorderless:593, prideExpeditionZNR:532, prideExpeditionBFZ:532, expeditionZNR:532, expeditionBFZ:532}[card.version] || 0;
 	var folder = '/img/frames/m15/prideDFC/';
 	var badgeBounds = {x:30/1500, y:76/2100 + titleOffset, width:200/1500, height:170/2100};
 	if (info.modal) {
@@ -2292,23 +2298,34 @@ async function autoPrideBorderlessFrame(colors, mana_cost, type_line, power, alt
 }
 
 
-// ---- Pride showcase frames: ZNR and BFZ Expeditions, Mystical Archive ----
+// ---- Pride and normal showcase frames: ZNR and BFZ Expeditions, Mystical Archive ----
 // The title bar (and P/T box) follow the card's colors, everything else is Pride. Each frame has an
 // option with a black border and one with the Pride border, both with the matching 1/8th inch margin.
+// The entries with `plain` are the normal frames; those follow the card's colors everywhere.
 var prideExpeditionTitle = {x:0, y:90/2100, width:1, height:146/2100};
 var prideShowcaseFrames = {
 	PrideExpeditionZNR: {version:'prideExpeditionZNR', folder:'/img/frames/expedition/znr/pride/', expedition:true, titleBounds:prideExpeditionTitle, reversePTY:0.777, margin:'black', prideMargin:'prideBordered'},
 	PrideExpeditionBFZ: {version:'prideExpeditionBFZ', folder:'/img/frames/expedition/bfz/pride/', expedition:true, titleBounds:prideExpeditionTitle, reversePTY:0.769, margin:'black', prideMargin:'prideBordered'},
-	PrideMysticalArchive: {version:'prideMysticalArchive', folder:'/img/frames/mysticalArchive/pride/', titleBounds:{x:0, y:126/2814, width:1, height:180/2814}, reversePTY:0.842, margin:'mystical', prideMargin:'mysticalPride'}
+	PrideMysticalArchive: {version:'prideMysticalArchive', folder:'/img/frames/mysticalArchive/pride/', titleBounds:{x:0, y:126/2814, width:1, height:180/2814}, reversePTY:0.842, margin:'mystical', prideMargin:'mysticalPride'},
+	ExpeditionZNR: {plain:'znr', pack:'ExpeditionZNR-1', version:'expeditionZNR', expedition:true, reversePTY:0.777, margin:'black'},
+	ExpeditionBFZ: {plain:'bfz', pack:'ExpeditionBFZ-1', version:'expeditionBFZ', expedition:true, reversePTY:0.769, margin:'black'},
+	MysticalArchive: {plain:'sta', version:'mysticalArchive', reversePTY:0.842, margin:'none'}
 };
 
 // Returns true when `frame` is one of these options and has been handled.
 function autoPrideShowcaseFrame(frame, colors) {
-	var match = frame.match(/^(Pride\w+?)(Margin|PrideBorder)$/);
+	var match = frame.match(/^(\w+?)(Margin|PrideBorder)$/);
 	if (!match || !(match[1] in prideShowcaseFrames)) {
 		return false;
 	}
 	var type = card.text.type.text;
+	if (prideShowcaseFrames[match[1]].plain) {
+		// like the other showcase options: planeswalkers and battles stay as they are
+		if (!/planeswalker|battle/i.test(type)) {
+			autoPrideShowcaseBuild(frame, match[1], false, colors);
+		}
+		return true;
+	}
 	if (/planeswalker/i.test(type) || /\bsaga\b/i.test(type) && !/\bcreature\b/i.test(type)) {
 		// these frames have no such layouts: use the Pride borderless ones
 		return autoPrideFrame('PrideBorderlessAltColorTitle' + match[2], colors);
@@ -2321,6 +2338,7 @@ function autoPrideShowcaseFrame(frame, colors) {
 
 async function autoPrideShowcaseBuild(frame, pack, prideBorder, colors) {
 	var config = prideShowcaseFrames[pack];
+	pack = config.pack || pack;
 	var info = getPrideFaceInfo();
 	var previousText = card.text;
 	var importedFace = autoFrameImport;
@@ -2346,6 +2364,12 @@ async function autoPrideShowcaseBuild(frame, pack, prideBorder, colors) {
 
 	var frames = card.frames.filter(item => item.name.includes('Extension'));
 	prideAddExtension(frames, prideBorder ? config.prideMargin : config.margin);
+	if (config.plain) {
+		layers.push(...frames);
+		showcasePlainLayers(config.plain, colors, layers);
+		await showcaseApplyLayers(layers);
+		return;
+	}
 	layers.push(...frames);
 
 	var type = card.text.type.text;
@@ -2372,7 +2396,11 @@ async function autoPrideShowcaseBuild(frame, pack, prideBorder, colors) {
 	var titleLetter = config.expedition && letter == 'A' ? 'C' : letter; // the Expeditions have no artifact version
 	add(showcaseColorNames[titleLetter] + ' Title', config.folder + 'title' + titleLetter + '.png', config.titleBounds);
 	add(prideBorder ? 'Pride Frame (Pride Border)' : 'Pride Frame', config.folder + (prideBorder ? 'pridePrideBorder' : 'pride') + '.png');
+	await showcaseApplyLayers(layers);
+}
 
+// Replaces the card's frames (top layer first)
+async function showcaseApplyLayers(layers) {
 	card.frames = [];
 	document.querySelector('#frame-list').innerHTML = null;
 	card.frames = layers;
@@ -2381,6 +2409,102 @@ async function autoPrideShowcaseBuild(frame, pack, prideBorder, colors) {
 	card.frames.reverse();
 	drawTextBuffer();
 	drawFrames();
+}
+
+// Adds the layers of the normal (not Pride) frame below the ones that are already in `layers`.
+function showcasePlainLayers(style, colors, layers) {
+	var type = card.text.type.text;
+	var land = type.includes('Land');
+	var artifact = type.includes('Artifact') || type.includes('Vehicle');
+	var power = card.text.pt ? card.text.pt.text : '';
+	var properties = cardFrameProperties(colors, card.text.mana.text, type, power, 'Borderless');
+	var normalize = value => value ? (value.toUpperCase() == 'ML' ? 'M' : value.toUpperCase()[0]) : null;
+	var left = normalize(properties.pinline);
+	var right = colors.length == 2 ? normalize(properties.pinlineRight) : null;
+	var title = normalize(properties.typeTitle);
+	var rightHalf = {src:'/img/frames/maskRightHalf.png', name:'Right Half'};
+	var add = (letter, part, src, masks, bounds) => {
+		var layer = {name:(letter ? showcaseColorNames[letter] + ' ' : '') + part, src:src, masks:masks || []};
+		if (bounds) {
+			layer.bounds = Object.assign({}, bounds);
+		}
+		layers.push(layer);
+		return layer;
+	};
+	// the badge of double-faced cards sits on the left and follows the color there
+	layers.forEach(layer => {
+		var badge = layer.src.match(/\/prideDFC\/(transform|modalFront|modalBack)\.png$/);
+		if (badge) {
+			layer.src = '/img/frames/m15/showcaseDFC/' + badge[1] + left + '.png';
+			layer.name = showcaseColorNames[left] + ' ' + layer.name;
+		}
+	});
+
+	if (style == 'sta') {
+		var folder = '/img/frames/mysticalArchive/';
+		var file = letter => letter == 'L' || letter == 'C' ? 'c' : letter.toLowerCase();
+		var addExtension = (letter, masks) => {
+			add(letter, 'Extension', folder + 'margin/' + file(letter).replace('c', 'l') + '.png', masks, {x:-0.044, y:-1/35, width:2186/2010, height:2974/2814}).ogBounds = {x:0, y:0, width:1, height:1};
+		};
+		if (right) {
+			addExtension(right, [{src:folder + 'margin/maskPinlineRight.png', name:'Pinline (Right)'}]);
+		}
+		addExtension(left);
+		if (power) {
+			var ptLetter = title == 'C' ? 'L' : title;
+			add(ptLetter, 'Power/Toughness', folder + 'pt/' + file(ptLetter) + '.png', [], {x:1135/1500, y:1848/2100, width:317/1500, height:159/2100});
+		}
+		if (type.includes('Legendary')) {
+			var crownBounds = {x:0, y:0, width:1, height:97/2100};
+			if (right) {
+				add(right, 'Crown', folder + 'crowns/' + file(right) + '.png', [rightHalf], crownBounds);
+			}
+			add(left, 'Crown', folder + 'crowns/' + file(left) + '.png', [], crownBounds);
+		}
+		if (right) {
+			add(right, 'Frame', folder + file(right) + '.png', [{src:folder + 'pinlineRight.svg', name:'Pinline (Right)'}]);
+		}
+		add(left, 'Frame', folder + file(left) + '.png');
+		return;
+	}
+
+	// the Expeditions have one colorless frame for artifacts and other colorless cards
+	var expedition = letter => letter == 'A' ? 'C' : letter;
+	var znr = style == 'znr';
+	var frameSrc = letter => znr ? '/img/frames/expedition/znr/expeditionNewFrame' + letter + '.png' : '/img/frames/expedition/bfz/expeditionFrame' + (letter == 'C' ? 'A' : letter) + '.png';
+	var maskFolder = znr ? '/img/frames/expedition/znr/expeditionNewMask' : '/img/frames/expedition/bfz/expeditionMask';
+	if (power) {
+		add(title == 'L' ? 'C' : title, 'Power/Toughness', '/img/frames/m15/regular/m15PT' + (title == 'L' ? 'C' : title) + '.png', [], {x:0.7573, y:0.8848, width:0.188, height:0.0733});
+	}
+	if (type.includes('Legendary')) {
+		var legendBounds = {x:0.0274, y:0.0191, width:0.9454, height:0.1667};
+		if (right) {
+			add(right, 'Legend Crown', '/img/frames/m15/crowns/m15Crown' + right + '.png', [rightHalf], legendBounds);
+		}
+		add(left, 'Legend Crown', '/img/frames/m15/crowns/m15Crown' + left + '.png', [], legendBounds);
+		add('', 'Legend Crown Border Cover', '/img/black.png', [], {x:0.0394, y:0.0277, width:0.9214, height:0.0177});
+	}
+	left = expedition(left);
+	title = expedition(title);
+	right = right ? expedition(right) : null;
+	// ZNR's stone is the same in every color, BFZ's is colored like the frame of a regular card
+	var base = znr ? left : (land ? 'L' : (artifact ? 'C' : (right ? 'M' : left)));
+	var pinline = () => ({src:maskFolder + 'Pinline.png', name:'Pinline'});
+	if (right) {
+		add(right, 'Frame', frameSrc(right), [pinline(), rightHalf]);
+	}
+	if (left != base || right) {
+		add(left, 'Frame', frameSrc(left), [pinline()]);
+	}
+	if (title != base) {
+		add(title, 'Frame', frameSrc(title), [{src:maskFolder + 'Type.png', name:'Type'}]);
+		add(title, 'Frame', frameSrc(title), [{src:'/img/frames/m15/regular/m15MaskTitle.png', name:'Title'}]);
+	}
+	if (znr && right) {
+		// small colored parts outside of the pinline mask (the see-through text box must not be drawn twice)
+		add(right, 'Frame', frameSrc(right), [{src:maskFolder + 'Frame.png', name:'Frame'}, rightHalf]);
+	}
+	add(base, 'Frame', frameSrc(base));
 }
 
 
