@@ -1,7 +1,8 @@
 """
 IMPORTS
 """
-from http.server import SimpleHTTPRequestHandler, HTTPServer
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import mimetypes
 import webbrowser
 import os
 
@@ -30,11 +31,24 @@ class Handler(SimpleHTTPRequestHandler):
         super().end_headers()
 
 """
+SERVER
+"""
+
+
+class Server(ThreadingHTTPServer):
+    # The page loads many images and scripts at once. Answer them in parallel, and
+    # let more of them wait in line than the default of 5; the rest gets refused.
+    request_queue_size = 256
+
+"""
 START APP
 """
 
 if __name__ == "__main__":
-    webServer = HTTPServer((NAME, PORT), Handler)
+    # Read the system's file types once; otherwise every request of the first page
+    # load does it at the same time, which takes many seconds.
+    mimetypes.init()
+    webServer = Server((NAME, PORT), Handler)
     print("Server started http://%s:%s" % (NAME, PORT))
 
     try:
