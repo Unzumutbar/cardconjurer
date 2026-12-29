@@ -14,6 +14,15 @@ loadFramePacks([
 	{name:'Modal DFC (Regular)', value:'PrideModalRegular'},
 	{name:'Modal DFC (Borderless)', value:'PrideModalBorderless'},
 	{name:'Modal DFC (Borderless (Alt))', value:'PrideModalBorderlessAlt'},
+	{name:'ZNR Expeditions (2020)', value:'PrideExpeditionZNR'},
+	{name:'BFZ Expeditions (2015)', value:'PrideExpeditionBFZ'},
+	{name:'Mystical Archive (STA)', value:'PrideMysticalArchive'},
+	{name:'Transform (ZNR Expeditions (2020))', value:'PrideTransformExpeditionZNR'},
+	{name:'Transform (BFZ Expeditions (2015))', value:'PrideTransformExpeditionBFZ'},
+	{name:'Transform (Mystical Archive (STA))', value:'PrideTransformMysticalArchive'},
+	{name:'Modal DFC (ZNR Expeditions (2020))', value:'PrideModalExpeditionZNR'},
+	{name:'Modal DFC (BFZ Expeditions (2015))', value:'PrideModalExpeditionBFZ'},
+	{name:'Modal DFC (Mystical Archive (STA))', value:'PrideModalMysticalArchive'},
 	{name:'1/8th Inch Margins', value:'PrideMargin'}
 ])
 

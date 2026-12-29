@@ -325,6 +325,15 @@ const frameNames = new Map ([
 	['Pride - Modal DFC (Regular)', 'PrideModalRegular'],
 	['Pride - Modal DFC (Borderless)', 'PrideModalBorderless'],
 	['Pride - Modal DFC (Borderless (Alt))', 'PrideModalBorderlessAlt'],
+	['Pride - ZNR Expeditions (2020)', 'PrideExpeditionZNR'],
+	['Pride - BFZ Expeditions (2015)', 'PrideExpeditionBFZ'],
+	['Pride - Mystical Archive (STA)', 'PrideMysticalArchive'],
+	['Pride - Transform (ZNR Expeditions (2020))', 'PrideTransformExpeditionZNR'],
+	['Pride - Transform (BFZ Expeditions (2015))', 'PrideTransformExpeditionBFZ'],
+	['Pride - Transform (Mystical Archive (STA))', 'PrideTransformMysticalArchive'],
+	['Pride - Modal DFC (ZNR Expeditions (2020))', 'PrideModalExpeditionZNR'],
+	['Pride - Modal DFC (BFZ Expeditions (2015))', 'PrideModalExpeditionBFZ'],
+	['Pride - Modal DFC (Mystical Archive (STA))', 'PrideModalMysticalArchive'],
 	['Pride - 1/8th Inch Margins', 'PrideMargin'],
 ]);
 

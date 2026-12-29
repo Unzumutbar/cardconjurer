@@ -1731,7 +1731,7 @@ function autoFrame() {
 	// ----------------------------------------------------------------
 	
 	// Pride options have their own builder (see the end of this file)
-	if (autoPrideFrame(frame, colors)) {
+	if (autoPrideFrame(frame, colors) || autoPrideShowcaseFrame(frame, colors)) {
 		return;
 	}
 	// Borderless / Borderless (Alt) + 1/8th inch margin (see the end of this file)
@@ -1872,11 +1872,16 @@ var pridePrideBorderlessExtension = {name:'Pride Borderless Extension', src:'/im
 var blackExtension = {name:'Black Extension', src:'/img/frames/margins/blackBorderExtension.png', masks:[], bounds:{x:-0.044, y:-1/35, width:1.088, height:37/35}};
 var borderlessBottomBarExtension = {name:'Borderless Extension (Bottom Bar)', src:'/img/frames/margins/borderlessBottomBarExtension.png', masks:[], bounds:{x:-0.044, y:-1/35, width:1.088, height:37/35}};
 // margin: 'pride' adds the Pride Borderless Extension, 'black' the Black Extension, 'bottomBar' the
-// Borderless Extension (Bottom Bar), anything else the regular Borderless Extension.
+// Borderless Extension (Bottom Bar), 'prideBordered' the Pride Extension for frames with a full border,
+// 'mystical' and 'mysticalPride' the Mystical Archive ones, anything else the regular Borderless Extension.
 // They replace each other, so switching between options doesn't stack them.
+var prideBorderedExtension = {name:'Pride Extension', src:'/img/frames/margins/prideBorderExtension.png', masks:[], bounds:{x:-0.044, y:-1/35, width:1.088, height:37/35}};
+var prideMysticalExtension = {name:'Pride Mystical Archive Extension', src:'/img/frames/mysticalArchive/pride/margin.png', masks:[], bounds:{x:-0.044, y:-1/35, width:2186/2010, height:2974/2814}};
+var prideMysticalBorderExtension = {name:'Pride Mystical Archive Extension (Pride Border)', src:'/img/frames/mysticalArchive/pride/marginPrideBorder.png', masks:[], bounds:{x:-0.044, y:-1/35, width:2186/2010, height:2974/2814}};
 function prideAddExtension(frames, margin) {
-	var wanted = {pride:pridePrideBorderlessExtension, black:blackExtension, bottomBar:borderlessBottomBarExtension}[margin] || prideBorderlessExtension;
-	[pridePrideBorderlessExtension, prideBorderlessExtension, blackExtension, borderlessBottomBarExtension].filter(other => other != wanted).forEach(other => {
+	var extensions = {regular:prideBorderlessExtension, pride:pridePrideBorderlessExtension, black:blackExtension, bottomBar:borderlessBottomBarExtension, prideBordered:prideBorderedExtension, mystical:prideMysticalExtension, mysticalPride:prideMysticalBorderExtension};
+	var wanted = extensions[margin] || prideBorderlessExtension;
+	Object.values(extensions).filter(other => other != wanted).forEach(other => {
 		var index = frames.findIndex(frame => frame.name == other.name && frame.src.includes(other.src));
 		if (index != -1) {
 			frames.splice(index, 1);
@@ -1955,6 +1960,7 @@ function prideFaceText(info, lightTextBox) {
 	var saga = card.version == 'sagaPrideBorderless';
 	var planeswalker = card.version.includes('planeswalker');
 	var mode = info.modal ? 'modal' : (info.side ? 'transform' : null);
+	var showcase = Object.values(prideShowcaseFrames).find(item => item.version == card.version);
 	var title = card.text.title;
 	var previous = title.prideFace;
 	if ((previous ? previous.mode : null) != mode) {
@@ -1974,7 +1980,8 @@ function prideFaceText(info, lightTextBox) {
 			title.x = 0.16;
 			// sagas have their type line where these texts would be, planeswalkers have no reverse P/T
 			if (mode == 'modal' && !saga) {
-				if (card.text.rules) {
+				// (the Expedition frames have the bar below their type line, away from the rules text)
+				if (card.text.rules && !(showcase && showcase.expedition)) {
 					title.prideFace.rulesHeight = card.text.rules.height;
 					card.text.rules.height -= 0.0303;
 				}
@@ -1982,6 +1989,9 @@ function prideFaceText(info, lightTextBox) {
 				textOptions.flipSideReminder = {name:'Flipside Text', text:'', x:0.078, y:0.892, width:0.354, height:0.0391, size:0.0258, oneLine:true, align:'right', color:'white'};
 			} else if (mode == 'transform' && !saga && !planeswalker) {
 				textOptions.pt2 = {name:'Reverse PT', text:'', x:0.086, y:0.842, width:0.838, height:0.0362, size:0.0291, oneLine:true, color:lightTextBox ? '#ddd' : '#aaa', align:'right', font:'belerenbsc'};
+				if (showcase) {
+					Object.assign(textOptions.pt2, {y:showcase.reversePTY, width:0.82, color:'#444'});
+				}
 			}
 		}
 		Object.keys(info.texts).forEach(key => savedTextContents[key] = info.texts[key]);
@@ -2048,7 +2058,7 @@ function prideFaceLayers(info, pips) {
 	}
 	// planeswalkers have a higher title bar, and other layouts another type line
 	var titleOffset = card.version.includes('planeswalker') ? -27.3/2100 : 0;
-	var pipOffset = {planeswalkerBorderless:-8, planeswalkerTallBorderless:-146, prideTokenBorderless:234, sagaPrideBorderless:593}[card.version] || 0;
+	var pipOffset = {planeswalkerBorderless:-8, planeswalkerTallBorderless:-146, prideTokenBorderless:234, sagaPrideBorderless:593, prideExpeditionZNR:532, prideExpeditionBFZ:532}[card.version] || 0;
 	var folder = '/img/frames/m15/prideDFC/';
 	var badgeBounds = {x:30/1500, y:76/2100 + titleOffset, width:200/1500, height:170/2100};
 	if (info.modal) {
@@ -2279,6 +2289,98 @@ async function autoPrideBorderlessFrame(colors, mana_cost, type_line, power, alt
 	card.frames.reverse();
 	await card.frames.forEach(item => addFrame([], item));
 	card.frames.reverse();
+}
+
+
+// ---- Pride showcase frames: ZNR and BFZ Expeditions, Mystical Archive ----
+// The title bar (and P/T box) follow the card's colors, everything else is Pride. Each frame has an
+// option with a black border and one with the Pride border, both with the matching 1/8th inch margin.
+var prideExpeditionTitle = {x:0, y:90/2100, width:1, height:146/2100};
+var prideShowcaseFrames = {
+	PrideExpeditionZNR: {version:'prideExpeditionZNR', folder:'/img/frames/expedition/znr/pride/', expedition:true, titleBounds:prideExpeditionTitle, reversePTY:0.777, margin:'black', prideMargin:'prideBordered'},
+	PrideExpeditionBFZ: {version:'prideExpeditionBFZ', folder:'/img/frames/expedition/bfz/pride/', expedition:true, titleBounds:prideExpeditionTitle, reversePTY:0.769, margin:'black', prideMargin:'prideBordered'},
+	PrideMysticalArchive: {version:'prideMysticalArchive', folder:'/img/frames/mysticalArchive/pride/', titleBounds:{x:0, y:126/2814, width:1, height:180/2814}, reversePTY:0.842, margin:'mystical', prideMargin:'mysticalPride'}
+};
+
+// Returns true when `frame` is one of these options and has been handled.
+function autoPrideShowcaseFrame(frame, colors) {
+	var match = frame.match(/^(Pride\w+?)(Margin|PrideBorder)$/);
+	if (!match || !(match[1] in prideShowcaseFrames)) {
+		return false;
+	}
+	var type = card.text.type.text;
+	if (/planeswalker/i.test(type) || /\bsaga\b/i.test(type) && !/\bcreature\b/i.test(type)) {
+		// these frames have no such layouts: use the Pride borderless ones
+		return autoPrideFrame('PrideBorderlessAltColorTitle' + match[2], colors);
+	}
+	if (!/battle/i.test(type)) {
+		autoPrideShowcaseBuild(frame, match[1], match[2] == 'PrideBorder', colors);
+	}
+	return true;
+}
+
+async function autoPrideShowcaseBuild(frame, pack, prideBorder, colors) {
+	var config = prideShowcaseFrames[pack];
+	var info = getPrideFaceInfo();
+	var previousText = card.text;
+	var importedFace = autoFrameImport;
+	if (card.version != config.version) {
+		await loadPrideFrameVersion(pack);
+	} else if (autoFramePack != pack) {
+		await loadPrideFrameVersion(pack, false);
+	}
+	if (await prideImportAgain(importedFace, previousText)) {
+		return;
+	}
+	await prideEnableMargin();
+	if (card.version != config.version || document.querySelector('#autoFrame').value != frame) {
+		return; // another option was chosen in the meantime
+	}
+	prideFaceText(info);
+	if (colors.length == 0 && info.side == 'back' && info.colors) {
+		colors = info.colors; // back sides have no mana cost: use the colors from the import
+	}
+	// the badge covers the end of the title bar completely, so no cutout is needed
+	var layers = prideFaceLayers(info, prideFacePips(info)).top;
+	var add = (name, src, bounds) => layers.push(Object.assign({name:name, src:src, masks:[]}, bounds ? {bounds:Object.assign({}, bounds)} : {}));
+
+	var frames = card.frames.filter(item => item.name.includes('Extension'));
+	prideAddExtension(frames, prideBorder ? config.prideMargin : config.margin);
+	layers.push(...frames);
+
+	var type = card.text.type.text;
+	var power = card.text.pt ? card.text.pt.text : '';
+	var properties = cardFrameProperties(colors, card.text.mana.text, type, power, 'Borderless');
+	var letter = properties.typeTitle.toUpperCase();
+	letter = letter == 'ML' ? 'M' : letter[0];
+	if (power) {
+		var ptLetter = letter == 'C' || letter == 'L' ? (config.expedition ? 'C' : 'L') : letter;
+		if (config.expedition) {
+			add(showcaseColorNames[ptLetter] + ' Power/Toughness', '/img/frames/m15/regular/m15PT' + ptLetter + '.png', {x:0.7573, y:0.8848, width:0.188, height:0.0733});
+		} else {
+			add(showcaseColorNames[ptLetter] + ' Power/Toughness', '/img/frames/mysticalArchive/pt/' + (ptLetter == 'L' ? 'c' : ptLetter.toLowerCase()) + '.png', {x:1135/1500, y:1848/2100, width:317/1500, height:159/2100});
+		}
+	}
+	if (type.includes('Legendary')) {
+		if (config.expedition) {
+			add('Pride Legend Crown', '/img/frames/m15/crowns/m15CrownPride.png', {x:0.0274, y:0.0191, width:0.9454, height:0.1667});
+			add(prideBorder ? 'Pride Legend Crown Border Cover' : 'Legend Crown Border Cover', prideBorder ? '/img/frames/m15/crowns/pridered.png' : '/img/black.png', {x:0.0394, y:0.0277, width:0.9214, height:0.0177});
+		} else {
+			add('Pride Crown', config.folder + 'crown.png', {x:0, y:0, width:1, height:97/2100});
+		}
+	}
+	var titleLetter = config.expedition && letter == 'A' ? 'C' : letter; // the Expeditions have no artifact version
+	add(showcaseColorNames[titleLetter] + ' Title', config.folder + 'title' + titleLetter + '.png', config.titleBounds);
+	add(prideBorder ? 'Pride Frame (Pride Border)' : 'Pride Frame', config.folder + (prideBorder ? 'pridePrideBorder' : 'pride') + '.png');
+
+	card.frames = [];
+	document.querySelector('#frame-list').innerHTML = null;
+	card.frames = layers;
+	card.frames.reverse();
+	await card.frames.forEach(item => addFrame([], item));
+	card.frames.reverse();
+	drawTextBuffer();
+	drawFrames();
 }
 
 
