@@ -2487,12 +2487,40 @@ async function addTextbox(textboxType) {
 		loadTextOptions({dateStamp: {name:'Date Stamp', text:'', x:0.11, y:0.5072, width:0.78, height:0.0286, size:0.0286, font:'belerenb', oneLine:true, align:'right', color:'#ffd35b', shadowX:-0.0007, shadowY:-0.001}}, false);
 	}
 }
+//LOCAL IMAGES
+//The launcher puts image files into the local_art folder (see launcher.py), so that cards only need to contain
+//the path. Resolves to that path, or to null if the image has to be put into the card itself.
+var canStoreImages = true;
+async function storeImageFile(file, destination) {
+	//a cutout becomes part of the painted area and isn't needed as a file
+	if (!canStoreImages || destination == importArtBrushCutout) {return null;}
+	try {
+		const response = await fetch('/local_art/', {method:'POST', headers:{'X-File-Name':encodeURIComponent(file.name)}, body:file});
+		if (response.ok) {return (await response.json()).path;}
+		if ([404, 405, 501].includes(response.status)) {
+			canStoreImages = false; //an older launcher or another server
+		} else {
+			console.error('The image could not be stored in local_art:', response.status, await response.text());
+			notify('The image could not be added to the local_art folder, so it is saved inside the card instead.', 5);
+		}
+	} catch (error) {
+		console.error('The image could not be stored in local_art:', error);
+	}
+	return null;
+}
+//Images from this app are saved without the address, so that they also load if that changes
+function getSavedSource(image) {
+	return image.src.startsWith(location.origin + '/') ? image.src.slice(location.origin.length) : image.src;
+}
 //ART TAB
 function uploadArt(imageSource, otherParams) {
 	ImageLoadTracker.track(imageSource);
 	art.src = imageSource;
 	if (otherParams && otherParams == 'autoFit') {
 		art.onload = function() {
+			if (!document.querySelector('#art-preserve-position').checked) {
+				card.artFlipX = card.artFlipY = false;
+			}
 			autoFitArt();
 			art.onload = artEdited;
 		};
@@ -2507,10 +2535,8 @@ async function pasteArt() {
         if (type.startsWith('image/')) {
           const blob = await item.getType(type);
           
-          const url = URL.createObjectURL(blob);
-
-          uploadArt(url, document.querySelector("#art-update-autofit").checked ? "autoFit" : "");
-          // document.getElementById('preview').src = url;
+          const file = new File([blob], 'pasted.' + type.split('/')[1].split('+')[0], {type:type});
+          await uploadFiles([file], uploadArt, document.querySelector("#art-update-autofit").checked ? "autoFit" : "");
           return;
         }
       }
@@ -2524,26 +2550,18 @@ async function pasteArt() {
 }
 function artEdited() {
 	if (!artBrushArt && isArtReady() && artBrushMasks.frame.visible) {rememberArtPlacement();} //cards painted before the brush could follow the art
-	card.artSource = art.src;
+	card.artSource = getSavedSource(art);
 	card.artX = document.querySelector('#art-x').value / card.width;
 	card.artY = document.querySelector('#art-y').value / card.height;
 	card.artZoom = document.querySelector('#art-zoom').value / 100;
 	card.artRotate = document.querySelector('#art-rotate').value;
+	rememberArtEdit();
+	showArtResolution();
 	drawCard();
 }
 function autoFitArt() {
 	if (document.querySelector("#art-preserve-position")?.checked) return;
-	document.querySelector('#art-rotate').value = 0;
-	if (art.width / art.height > scaleWidth(card.artBounds.width) / scaleHeight(card.artBounds.height)) {
-		document.querySelector('#art-y').value = Math.round(scaleY(card.artBounds.y) - scaleHeight(card.marginY));
-		document.querySelector('#art-zoom').value = (scaleHeight(card.artBounds.height) / art.height * 100).toFixed(1);
-		document.querySelector('#art-x').value = Math.round(scaleX(card.artBounds.x) - (document.querySelector('#art-zoom').value / 100 * art.width - scaleWidth(card.artBounds.width)) / 2 - scaleWidth(card.marginX));
-	} else {
-		document.querySelector('#art-x').value = Math.round(scaleX(card.artBounds.x) - scaleWidth(card.marginX));
-		document.querySelector('#art-zoom').value = (scaleWidth(card.artBounds.width) / art.width * 100).toFixed(1);
-		document.querySelector('#art-y').value = Math.round(scaleY(card.artBounds.y) - (document.querySelector('#art-zoom').value / 100 * art.height - scaleHeight(card.artBounds.height)) / 2 - scaleHeight(card.marginY));
-	}
-	artEdited();
+	fitArt('cover');
 }
 
 //Offset from the art's origin (its top-left corner, which it rotates around) to its visual center
@@ -2558,13 +2576,28 @@ function getArtCenterOffset() {
 	};
 }
 
-function centerArtX() {
-	document.querySelector('#art-x').value = Math.round(scaleX(card.artBounds.x) + scaleWidth(card.artBounds.width) / 2 - getArtCenterOffset().x - scaleWidth(card.marginX));
-	artEdited();
-}
-
-function centerArtY() {
-	document.querySelector('#art-y').value = Math.round(scaleY(card.artBounds.y) + scaleHeight(card.artBounds.height) / 2 - getArtCenterOffset().y - scaleHeight(card.marginY));
+//Moves the art so that its outermost point on that side (also when rotated) touches the edge of the art area
+function alignArt(side) {
+	startArtUndoStep();
+	if (card.landscape) {side = {left:'top', right:'bottom', top:'right', bottom:'left'}[side];} //the preview is turned
+	const zoom = document.querySelector('#art-zoom').value / 100;
+	const angle = Math.PI / 180 * document.querySelector('#art-rotate').value;
+	const center = getArtCenterOffset();
+	const width = art.width * zoom, height = art.height * zoom;
+	const halfWidth = (Math.abs(width * Math.cos(angle)) + Math.abs(height * Math.sin(angle))) / 2;
+	const halfHeight = (Math.abs(width * Math.sin(angle)) + Math.abs(height * Math.cos(angle))) / 2;
+	const left = scaleX(card.artBounds.x) - scaleWidth(card.marginX);
+	const top = scaleY(card.artBounds.y) - scaleHeight(card.marginY);
+	//rounded outwards, so that no thin gap is left at the edge
+	if (side == 'left') {
+		document.querySelector('#art-x').value = Math.floor(left - center.x + halfWidth);
+	} else if (side == 'right') {
+		document.querySelector('#art-x').value = Math.ceil(left + scaleWidth(card.artBounds.width) - center.x - halfWidth);
+	} else if (side == 'top') {
+		document.querySelector('#art-y').value = Math.floor(top - center.y + halfHeight);
+	} else if (side == 'bottom') {
+		document.querySelector('#art-y').value = Math.ceil(top + scaleHeight(card.artBounds.height) - center.y - halfHeight);
+	}
 	artEdited();
 }
 
@@ -2637,6 +2670,8 @@ function initDraggableArt() {
 	previewCanvas.onmouseup = artStopDrag;
 	draggingArt = false;
 	lastArtDragTime = 0;
+	previewCanvas.addEventListener('wheel', artWheelZoom, {passive: false});
+	document.addEventListener('keydown', artKeyDown);
 	initArtBrush();
 }
 function artStartDrag(e) {
@@ -2646,6 +2681,7 @@ function artStartDrag(e) {
 	startX = parseInt(e.clientX);
 	startY = parseInt(e.clientY);
 	draggingArt = true;
+	startArtUndoStep();
 }
 function artDrag(e) {
 	var target = document.querySelector('#drag-target-setSymbol').checked ? "setSymbol" : "art";
@@ -2660,7 +2696,11 @@ function artDrag(e) {
 			startX = parseInt(e.clientX);
 			const endY = parseInt(e.clientY);
 			if (e.ctrlKey && canRotate) {
-				document.querySelector(`#${target}-rotate`).value = Math.round((parseFloat(document.querySelector(`#${target}-rotate`).value) - (startY - endY) / 10) % 360 * 10) / 10;
+				setArtField('rotate', (getArtField('rotate') - (startY - endY) / 10) % 360, 1);
+				edited = keepArtInPlace;
+			} else if (target == 'art') {
+				setArtField('zoom', getArtField('zoom') * (1.002 ** (startY - endY)), 2);
+				edited = keepArtInPlace;
 			} else {
 				document.querySelector(`#${target}-zoom`).value = Math.round((parseFloat(document.querySelector(`#${target}-zoom`).value) * (1.002 ** (startY - endY))) * 10) / 10;
 			}
@@ -2676,8 +2716,8 @@ function artDrag(e) {
 				changeX = -changeY;
 				changeY = temp;
 			}
-			document.querySelector(`#${target}-x`).value = parseInt(document.querySelector(`#${target}-x`).value) + changeX;
-			document.querySelector(`#${target}-y`).value = parseInt(document.querySelector(`#${target}-y`).value) + changeY;
+			document.querySelector(`#${target}-x`).value = Math.round(parseFloat(document.querySelector(`#${target}-x`).value) || 0) + changeX;
+			document.querySelector(`#${target}-y`).value = Math.round(parseFloat(document.querySelector(`#${target}-y`).value) || 0) + changeY;
 			startX = endX;
 			startY = endY;
 			edited();
@@ -2691,6 +2731,293 @@ function artStopDrag(e) {
 	if (draggingArt) {
 		draggingArt = false;
 	}
+}
+//ART PLACEMENT, COLORS, BACKGROUND AND UNDO (Art tab; everything here is saved with the card)
+const artColors = { //the sliders and the card property each one is saved as
+	brightness: {property:'artBrightness', filter:'brightness'},
+	contrast: {property:'artContrast', filter:'contrast'},
+	saturation: {property:'artSaturation', filter:'saturate'}
+};
+const artHistoryProperties = ['artFlipX', 'artFlipY', 'artGrayscale', 'artBackground', ...Object.values(artColors).map(color => color.property)];
+const artRecommendedDPI = 300;
+const artLowDPI = 200;
+var artHistory = [];
+var lastArtState = null; //the state before the next change
+var lastArtEdit = 0;
+var artWheel = null;
+const artBackgroundCanvas = document.createElement('canvas');
+const artBackgroundContext = artBackgroundCanvas.getContext('2d');
+var artBackgroundKey = '';
+const artFadeCanvas = document.createElement('canvas');
+const artFadeContext = artFadeCanvas.getContext('2d');
+
+//PLACEMENT
+function getArtField(name) {
+	return parseFloat(document.querySelector('#art-' + name).value) || 0;
+}
+function setArtField(name, value, decimals) {
+	document.querySelector('#art-' + name).value = Math.round(value * 10 ** decimals) / 10 ** decimals;
+}
+function rotatePoint(x, y, degrees) {
+	const angle = Math.PI / 180 * degrees;
+	return {x: x * Math.cos(angle) - y * Math.sin(angle), y: x * Math.sin(angle) + y * Math.cos(angle)};
+}
+//For the scale and rotation fields: after one of them changed, moves the art so that the given point of it (in the
+//coordinates of the position fields) stays where it is. Without a point, that's the art's center.
+function keepArtInPlace(point) {
+	const zoom = card.artZoom || 0;
+	const rotation = parseFloat(card.artRotate) || 0;
+	const x = card.artX * card.width;
+	const y = card.artY * card.height;
+	var fixed = {x:art.width / 2, y:art.height / 2}; //in pixels of the art
+	if (point && zoom > 0) {
+		fixed = rotatePoint((point.x - x) / zoom, (point.y - y) / zoom, -rotation);
+	} else {
+		const center = rotatePoint(fixed.x * zoom, fixed.y * zoom, rotation);
+		point = {x:x + center.x, y:y + center.y};
+	}
+	const offset = rotatePoint(fixed.x * getArtField('zoom'), fixed.y * getArtField('zoom'), getArtField('rotate'));
+	setArtField('x', point.x - offset.x / 100, 1);
+	setArtField('y', point.y - offset.y / 100, 1);
+	artEdited();
+}
+//Mirrors the art as it's seen on the card, also when it's rotated
+function flipArt(direction) {
+	startArtUndoStep();
+	const property = (direction == 'horizontal') != !!card.landscape ? 'artFlipX' : 'artFlipY';
+	card[property] = !card[property];
+	setArtField('rotate', -getArtField('rotate'), 2);
+	keepArtInPlace();
+}
+//Scales the art to the art area and centers it. mode: 'cover' (no empty areas), 'contain' (nothing cut off), 'width' or 'height'
+function fitArt(mode) {
+	if (!art.width || !art.height) {return;}
+	const width = scaleWidth(card.artBounds.width) / art.width * 100;
+	const height = scaleHeight(card.artBounds.height) / art.height * 100;
+	const zoom = {cover:Math.max(width, height), contain:Math.min(width, height), width:width, height:height}[mode];
+	document.querySelector('#art-rotate').value = 0;
+	//rounded up, so that no thin gap is left at the edge
+	document.querySelector('#art-zoom').value = (mode == 'contain' ? Math.floor(zoom * 100) : Math.ceil(zoom * 100 - 0.0001)) / 100;
+	centerArt(true, true);
+}
+function centerArt(horizontally, vertically) {
+	const center = getArtCenterOffset();
+	if (horizontally) {
+		document.querySelector('#art-x').value = Math.round(scaleX(card.artBounds.x) + scaleWidth(card.artBounds.width) / 2 - center.x - scaleWidth(card.marginX));
+	}
+	if (vertically) {
+		document.querySelector('#art-y').value = Math.round(scaleY(card.artBounds.y) + scaleHeight(card.artBounds.height) / 2 - center.y - scaleHeight(card.marginY));
+	}
+	artEdited();
+}
+
+//COLORS
+function getArtFilter() {
+	const filters = Object.values(artColors).filter(color => (card[color.property] ?? 100) != 100).map(color => `${color.filter}(${card[color.property]}%)`);
+	if (card.artGrayscale) {filters.unshift('grayscale(1)');}
+	return filters.join(' ') || 'none';
+}
+//Reads the sliders, the grayscale checkbox and the background option
+function artLookEdited() {
+	Object.keys(artColors).forEach(name => {card[artColors[name].property] = getArtField(name);});
+	card.artGrayscale = document.querySelector('#grayscale-art').checked;
+	card.artBackground = document.querySelector('#art-background').value;
+	showArtLook();
+	artEdited();
+}
+function resetArtColors() {
+	startArtUndoStep();
+	Object.values(artColors).forEach(color => {card[color.property] = 100;});
+	card.artGrayscale = false;
+	showArtLook();
+	artEdited();
+}
+//Shows the card's values in the Art tab
+function showArtLook() {
+	Object.keys(artColors).forEach(name => {
+		const value = card[artColors[name].property] ?? 100;
+		document.querySelector('#art-' + name).value = value;
+		document.querySelector('#art-' + name + '-value').textContent = value + '%';
+	});
+	document.querySelector('#grayscale-art').checked = !!card.artGrayscale;
+	document.querySelector('#art-background').value = card.artBackground || 'none';
+}
+
+//DRAWING
+function drawArt(context) {
+	const width = art.width * card.artZoom;
+	const height = art.height * card.artZoom;
+	context.save();
+	context.translate(scaleX(card.artX), scaleY(card.artY));
+	context.rotate(Math.PI / 180 * (card.artRotate || 0));
+	context.translate(card.artFlipX ? width : 0, card.artFlipY ? height : 0);
+	context.scale(card.artFlipX ? -1 : 1, card.artFlipY ? -1 : 1);
+	context.filter = getArtFilter();
+	context.drawImage(art, 0, 0, width, height);
+	context.restore();
+}
+//Draws the art on the card, along with what fills the part of the art area that it doesn't cover
+function drawArtWithBackground() {
+	if (['blur', 'fade'].includes(card.artBackground) && card.artBounds && isArtReady()) {
+		drawArtBackground();
+	}
+	drawArtWithEdges(cardContext);
+}
+//Draws the art, with soft edges if it fades into its background
+function drawArtWithEdges(context) {
+	if (card.artBackground == 'fade' && card.artBounds && isArtReady()) {
+		drawFadedArt(context);
+	} else {
+		drawArt(context);
+	}
+}
+//Fills the art area with a blurred copy of the art
+function drawArtBackground() {
+	const width = scaleWidth(card.artBounds.width);
+	const height = scaleHeight(card.artBounds.height);
+	const quarterTurns = Math.round((parseFloat(card.artRotate) || 0) / 90);
+	const key = [art.src, art.width, art.height, width, height, quarterTurns, card.artFlipX, card.artFlipY, getArtFilter()].join();
+	if (key != artBackgroundKey) {
+		//blurred at a smaller size, which looks the same and is much faster
+		resizeCanvas(artBackgroundCanvas, Math.max(1, Math.round(width / 6)), Math.max(1, Math.round(height / 6)));
+		const sideways = quarterTurns % 2 != 0;
+		const scale = Math.max(artBackgroundCanvas.width / (sideways ? art.height : art.width), artBackgroundCanvas.height / (sideways ? art.width : art.height)) * 1.3; //the edges are blurred too, so keep them out of view
+		artBackgroundContext.save();
+		artBackgroundContext.translate(artBackgroundCanvas.width / 2, artBackgroundCanvas.height / 2);
+		artBackgroundContext.rotate(Math.PI / 2 * quarterTurns);
+		artBackgroundContext.scale(card.artFlipX ? -1 : 1, card.artFlipY ? -1 : 1);
+		artBackgroundContext.filter = getArtFilter().replace('none', '') + ' blur(14px)';
+		artBackgroundContext.drawImage(art, -art.width * scale / 2, -art.height * scale / 2, art.width * scale, art.height * scale);
+		artBackgroundContext.restore();
+		artBackgroundKey = key;
+	}
+	cardContext.drawImage(artBackgroundCanvas, scaleX(card.artBounds.x), scaleY(card.artBounds.y), width, height);
+}
+//Draws the art with a soft edge on the sides that don't reach the end of the art area
+function drawFadedArt(context) {
+	resizeCanvas(artFadeCanvas, cardCanvas.width, cardCanvas.height);
+	drawArt(artFadeContext);
+	//in these coordinates the art is a square from 0 to 1
+	const matrix = getArtMatrix();
+	const inverse = matrix.inverse();
+	const left = scaleX(card.artBounds.x), top = scaleY(card.artBounds.y);
+	const right = left + scaleWidth(card.artBounds.width), bottom = top + scaleHeight(card.artBounds.height);
+	const corners = [[left, top], [right, top], [left, bottom], [right, bottom]].map(corner => new DOMPoint(...corner).matrixTransform(inverse));
+	const width = Math.hypot(matrix.a, matrix.b), height = Math.hypot(matrix.c, matrix.d); //in pixels of the card
+	const fade = Math.min(width, height) * 0.12;
+	artFadeContext.save();
+	artFadeContext.transform(matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f);
+	artFadeContext.globalCompositeOperation = 'destination-out';
+	const fadeSide = (startX, startY, endX, endY) => {
+		const gradient = artFadeContext.createLinearGradient(startX, startY, endX, endY);
+		gradient.addColorStop(0, 'rgba(0, 0, 0, 1)');
+		gradient.addColorStop(0.5, 'rgba(0, 0, 0, 0.5)');
+		gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+		artFadeContext.fillStyle = gradient;
+		artFadeContext.fillRect(-0.01, -0.01, 1.02, 1.02);
+	};
+	const gap = 2; //pixels
+	if (Math.min(...corners.map(corner => corner.x)) * width < -gap) {fadeSide(0, 0, fade / width, 0);}
+	if ((Math.max(...corners.map(corner => corner.x)) - 1) * width > gap) {fadeSide(1, 0, 1 - fade / width, 0);}
+	if (Math.min(...corners.map(corner => corner.y)) * height < -gap) {fadeSide(0, 0, 0, fade / height);}
+	if ((Math.max(...corners.map(corner => corner.y)) - 1) * height > gap) {fadeSide(0, 1, 0, 1 - fade / height);}
+	artFadeContext.restore();
+	context.drawImage(artFadeCanvas, 0, 0);
+}
+
+//RESOLUTION
+//Shows how sharp the art will be on a printed card, which is 2.5 inches wide
+function showArtResolution() {
+	const note = document.querySelector('#art-resolution');
+	const isVector = /^data:image\/svg|\.svg($|\?)/i.test(art.src);
+	note.classList.toggle('hidden', !isArtReady() || isVector);
+	if (!isArtReady() || isVector) {return;}
+	const dpi = Math.round(Math.min(card.width, card.height) / 2.5 / card.artZoom);
+	const low = dpi < artLowDPI;
+	note.textContent = low ? `Low resolution: the art has only ${dpi} DPI at this size and may look blurry in print. ${artRecommendedDPI} DPI or more is recommended, so use a larger image or scale it down.` : `Art resolution in print: ${dpi} DPI`;
+	note.style.color = low ? '#ffb347' : '';
+}
+
+//UNDO
+function getArtState() {
+	const state = {source:card.artSource, x:getArtField('x'), y:getArtField('y'), zoom:getArtField('zoom'), rotate:getArtField('rotate')};
+	artHistoryProperties.forEach(property => {state[property] = card[property];});
+	return state;
+}
+//The next change can be undone on its own, even if it follows the last one right away
+function startArtUndoStep() {
+	lastArtEdit = 0;
+}
+//Called after every change of the art. Quick changes in a row, such as moving a slider, are one step
+function rememberArtEdit() {
+	const state = getArtState();
+	if (lastArtState && lastArtState.source != state.source) {
+		artHistory = []; //these belong to another art
+	} else if (lastArtState && JSON.stringify(lastArtState) != JSON.stringify(state)) {
+		if (Date.now() - lastArtEdit > 700 && !(draggingArt && lastArtEdit > 0)) {
+			artHistory.push(lastArtState);
+			if (artHistory.length > 50) {artHistory.shift();}
+		}
+		lastArtEdit = Date.now();
+	}
+	lastArtState = state;
+}
+function undoArtEdit() {
+	const state = artHistory.pop();
+	if (!state) {
+		notify('There are no art changes to undo.', 3);
+		return;
+	}
+	['x', 'y', 'zoom', 'rotate'].forEach(name => {document.querySelector('#art-' + name).value = state[name];});
+	artHistoryProperties.forEach(property => {card[property] = state[property];});
+	showArtLook();
+	lastArtState = null; //going back isn't a step of its own
+	startArtUndoStep();
+	artEdited();
+}
+//For a newly loaded card
+function resetArtTools() {
+	artHistory = [];
+	lastArtState = null;
+	startArtUndoStep();
+	showArtLook();
+}
+
+//MOUSE WHEEL AND KEYBOARD (while the Art tab is open and the mouse is over the card)
+function canAdjustArt() {
+	return !artBrushActive && isArtReady() && !document.querySelector('#creator-menu-art').classList.contains('hidden') && !document.querySelector('#drag-target-setSymbol').checked;
+}
+function artWheelZoom(e) {
+	if (!canAdjustArt() || e.ctrlKey || e.metaKey) {return;}
+	e.preventDefault();
+	const queued = artWheel != null;
+	const lines = e.deltaMode == 1 ? 33 : 1; //some browsers scroll in lines instead of pixels
+	artWheel = {delta:(artWheel?.delta || 0) + (e.deltaY || e.deltaX) * lines, event:e};
+	if (queued) {return;}
+	requestAnimationFrame(() => {
+		const {delta, event} = artWheel;
+		artWheel = null;
+		const preview = getPreviewPoint(event).matrixTransform(getArtBrushViewMatrix().inverse());
+		const point = {x:preview.x / previewCanvas.width * cardCanvas.width - scaleWidth(card.marginX), y:preview.y / previewCanvas.height * cardCanvas.height - scaleHeight(card.marginY)};
+		setArtField('zoom', Math.min(5000, Math.max(1, getArtField('zoom') * 1.0006 ** -delta)), 2);
+		keepArtInPlace(point);
+	});
+}
+function artKeyDown(e) {
+	if (e.target.matches?.('textarea, select, input:not([type=checkbox], [type=range], [type=file])') || !canAdjustArt()) {return;}
+	if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() == 'z') {
+		e.preventDefault();
+		undoArtEdit();
+		return;
+	}
+	const direction = {ArrowLeft:[-1, 0], ArrowRight:[1, 0], ArrowUp:[0, -1], ArrowDown:[0, 1]}[e.key];
+	if (!direction || e.ctrlKey || e.altKey || e.metaKey || !previewCanvas.matches(':hover')) {return;}
+	e.preventDefault();
+	const step = e.shiftKey ? 20 : 2;
+	const [x, y] = card.landscape ? [-direction[1], direction[0]] : direction;
+	setArtField('x', getArtField('x') + x * step, 1);
+	setArtField('y', getArtField('y') + y * step, 1);
+	artEdited();
 }
 //ART BRUSH (paints the art over the frame)
 //Two masks cover the whole card canvas (margins included) at half resolution: 'frame' puts the art over the frame but
@@ -2763,7 +3090,8 @@ function getArtBrushValue(name) {
 //PLACEMENT
 //Maps the art, as a 1x1 square, to its place on the card canvas
 function getArtMatrix() {
-	return new DOMMatrix().translateSelf(scaleX(card.artX), scaleY(card.artY)).rotateSelf(parseFloat(card.artRotate) || 0).scaleSelf(art.naturalWidth * card.artZoom, art.naturalHeight * card.artZoom);
+	const matrix = new DOMMatrix().translateSelf(scaleX(card.artX), scaleY(card.artY)).rotateSelf(parseFloat(card.artRotate) || 0).scaleSelf(art.naturalWidth * card.artZoom, art.naturalHeight * card.artZoom);
+	return matrix.multiplySelf(new DOMMatrix([card.artFlipX ? -1 : 1, 0, 0, card.artFlipY ? -1 : 1, card.artFlipX ? 1 : 0, card.artFlipY ? 1 : 0]));
 }
 function isArtReady() {
 	return art.complete && art.naturalWidth > 0 && card.artZoom > 0 && !art.src.includes('/img/blank.png');
@@ -2832,7 +3160,7 @@ function setArtBrushShadow() {
 //Draws the art, optionally limited to a mask, on artBrushLayerCanvas
 function drawArtBrushLayer(mask) {
 	resizeCanvas(artBrushLayerCanvas, cardCanvas.width, cardCanvas.height);
-	drawArt(artBrushLayerContext);
+	drawArtWithEdges(artBrushLayerContext);
 	if (mask) {
 		artBrushLayerContext.globalCompositeOperation = 'destination-in';
 		drawArtBrushMask(artBrushLayerContext, mask.canvas);
@@ -3275,7 +3603,7 @@ function uploadSetSymbol(imageSource, otherParams) {
 	}
 }
 function setSymbolEdited() {
-	card.setSymbolSource = setSymbol.src;
+	card.setSymbolSource = getSavedSource(setSymbol);
 	if (document.querySelector('#lockSetSymbolURL').checked) {
 		localStorage.setItem('lockSetSymbolURL', card.setSymbolSource);
 	}
@@ -3374,7 +3702,7 @@ function watermarkRightColor(c) {
 	watermarkEdited();
 }
 function watermarkEdited() {
-	card.watermarkSource = watermark.src;
+	card.watermarkSource = getSavedSource(watermark);
 	card.watermarkX = document.querySelector('#watermark-x').value / card.width;
 	card.watermarkY = document.querySelector('#watermark-y').value / card.height;
 	card.watermarkZoom = document.querySelector('#watermark-zoom').value / 100;
@@ -3625,22 +3953,12 @@ function drawSetSymbol(cardContext, setSymbol, bounds) {
     }
 }
 //DRAWING THE CARD (putting it all together)
-function drawArt(context) {
-	context.save();
-	context.translate(scaleX(card.artX), scaleY(card.artY));
-	context.rotate(Math.PI / 180 * (card.artRotate || 0));
-	if (document.querySelector('#grayscale-art').checked) {
-		context.filter='grayscale(1)';
-	}
-	context.drawImage(art, 0, 0, art.width * card.artZoom, art.height * card.artZoom);
-	context.restore();
-}
 function drawCard() {
 	// reset
 	cardContext.globalCompositeOperation = 'source-over';
 	cardContext.clearRect(0, 0, cardCanvas.width, cardCanvas.height);
 	// art
-	drawArt(cardContext);
+	drawArtWithBackground();
 	// frame elements
 	if (card.version.includes('planeswalker') && typeof planeswalkerPreFrameCanvas !== "undefined") {
 		cardContext.drawImage(planeswalkerPreFrameCanvas, 0, 0, cardCanvas.width, cardCanvas.height);
@@ -3796,8 +4114,8 @@ async function bulkDownloadZip() {
         notify('Required library (JSZip) has not loaded yet. Please wait a moment and try again.', 5);
         return;
     }
-    const cardKeys = JSON.parse(localStorage.getItem('cardKeys'));
-    if (!cardKeys || cardKeys.length === 0) {
+    const cardKeys = await cardStorage.keys();
+    if (cardKeys.length === 0) {
         notify('No saved cards found to download.', 3);
         return;
     }
@@ -3831,13 +4149,11 @@ async function bulkDownloadZip() {
     // 3. Save the current state and prepare the zip object.
     notify(`Preparing to process ${cardKeys.length} cards...`, 10);
     const zip = new JSZip();
-    const tempKey = '__temp_current_card_state__';
     const cardToSave = JSON.parse(JSON.stringify(card));
     cardToSave.frames.forEach(frame => {
         delete frame.image;
         frame.masks.forEach(mask => delete mask.image);
     });
-    localStorage.setItem(tempKey, JSON.stringify(cardToSave));
 
     // 4. Loop through each saved card to render and add it to the zip object.
     for (const [index, key] of cardKeys.entries()) {
@@ -3907,8 +4223,7 @@ async function bulkDownloadZip() {
     }
     
     // 6. Restore the user's original card state.
-    await loadCard(tempKey);
-    localStorage.removeItem(tempKey);
+    await loadCard('Your card', cardToSave);
     console.log('Bulk download process finished. User state restored.');
 }
 //IMPORT/SAVE TAB
@@ -5085,16 +5400,13 @@ else if (cardToImport.oracle_text && cardToImport.oracle_text.includes('Station'
 		fetchSetSymbol();
 	}
 }
-function loadAvailableCards(cardKeys = JSON.parse(localStorage.getItem('cardKeys'))) {
-	if (!cardKeys) {
-		cardKeys = [];
-		cardKeys.sort();
-		localStorage.setItem('cardKeys', JSON.stringify(cardKeys));
-	}
-	document.querySelector('#load-card-options').innerHTML = '<option selected="selected" disabled>None selected</option>';
+async function loadAvailableCards() {
+	var cardKeys = await cardStorage.keys();
+	document.querySelector('#load-card-options').innerHTML = '<option selected="selected" disabled value="">None selected</option>';
 	cardKeys.forEach(item => {
 		var cardKeyOption = document.createElement('option');
-		cardKeyOption.innerHTML = item;
+		cardKeyOption.textContent = item;
+		cardKeyOption.value = item;
 		document.querySelector('#load-card-options').appendChild(cardKeyOption);
 	});
 }
@@ -5102,8 +5414,8 @@ function importChanged() {
 	var unique = document.querySelector('#importAllPrints').checked ? 'prints' : '';
 	fetchScryfallData(document.querySelector("#import-name").value, importCard, unique);
 }
-function saveCard(saveFromFile) {
-	var cardKeys = JSON.parse(localStorage.getItem('cardKeys')) || [];
+async function saveCard(saveFromFile) {
+	var cardKeys = await cardStorage.keys();
 	var cardKey, cardToSave;
 	if (saveFromFile) {
 		cardKey = saveFromFile.key;
@@ -5135,23 +5447,30 @@ function saveCard(saveFromFile) {
 		});
 	}
 	try {
-		localStorage.setItem(cardKey, JSON.stringify(cardToSave));
+		await cardStorage.set(cardKey, cardToSave);
 		if (!cardKeys.includes(cardKey)) {
-			cardKeys.push(cardKey);
-			cardKeys.sort();
-			localStorage.setItem('cardKeys', JSON.stringify(cardKeys));
-			loadAvailableCards(cardKeys);
+			await loadAvailableCards();
 		}
+		return cardKey;
 	} catch (error) {
-		notify('You have exceeded your 5MB of local storage, and your card has failed to save. If you would like to continue saving cards, please download all saved cards, then delete all saved cards to free up space.<br><br>Local storage is most often exceeded by uploading large images directly from your computer. If possible/convenient, using a URL avoids the need to save these large images.<br><br>Apologies for the inconvenience.');
+		console.error(error);
+		notify('Your card has failed to save. Most likely there is not enough free space left on your disk for the browser.<br><br>To make room, you can download all saved cards as a file and then delete the ones you do not need.');
+		return null;
 	}
 }
-async function loadCard(selectedCardKey) {
+//Loads a saved card, or the card data passed as `cardData`
+async function loadCard(selectedCardKey, cardData) {
+	//read the card before the current one is cleared
+	var loadedCard = cardData || await cardStorage.get(selectedCardKey);
+	if (!loadedCard) {
+		notify(selectedCardKey + ' failed to load.', 5);
+		return;
+	}
 	//clear the draggable frames
 	document.querySelector('#frame-list').innerHTML = null;
 	//clear the existing card, then replace it with the new JSON
 	card = {};
-	card = JSON.parse(localStorage.getItem(selectedCardKey));
+	card = loadedCard;
 	//if the card was loaded properly...
 	if (card) {
 		//load values from card into html inputs
@@ -5169,6 +5488,7 @@ async function loadCard(selectedCardKey) {
 		document.querySelector('#art-y').value = scaleY(card.artY) - scaleHeight(card.marginY);
 		document.querySelector('#art-zoom').value = card.artZoom * 100;
 		document.querySelector('#art-rotate').value = card.artRotate || 0;
+		resetArtTools();
 		uploadArt(card.artSource);
 		resetArtBrush();
 		document.querySelector('#setSymbol-x').value = scaleX(card.setSymbolX) - scaleWidth(card.marginX);
@@ -5224,46 +5544,66 @@ async function loadCard(selectedCardKey) {
 		notify(selectedCardKey + ' failed to load.', 5)
 	}
 }
-function deleteCard() {
+async function deleteCard() {
 	var keyToDelete = document.querySelector('#load-card-options').value;
 	if (keyToDelete) {
-		var cardKeys = JSON.parse(localStorage.getItem('cardKeys'));
-		cardKeys.splice(cardKeys.indexOf(keyToDelete), 1);
-		cardKeys.sort();
-		localStorage.setItem('cardKeys', JSON.stringify(cardKeys));
-		localStorage.removeItem(keyToDelete);
-		loadAvailableCards(cardKeys);
+		await cardStorage.delete([keyToDelete]);
+		await loadAvailableCards();
 	}
 }
-function deleteSavedCards() {
+async function deleteSavedCards() {
 	if (confirm('WARNING:\n\nALL of your saved cards will be deleted! If you would like to save these cards, please make sure you have downloaded them first. There is no way to undo this.\n\n(Press "OK" to delete your cards)')) {
-		var cardKeys = JSON.parse(localStorage.getItem('cardKeys'));
-		cardKeys.forEach(key => localStorage.removeItem(key));
-		localStorage.setItem('cardKeys', JSON.stringify([]));
-		loadAvailableCards([]);
+		await cardStorage.delete(await cardStorage.keys());
+		await loadAvailableCards();
 	}
 }
 async function downloadSavedCards() {
-	var cardKeys = JSON.parse(localStorage.getItem('cardKeys'));
-	if (cardKeys) {
-		var allSavedCards = [];
-		cardKeys.forEach(item => {
-			allSavedCards.push({key:item, data:JSON.parse(localStorage.getItem(item))});
-		});
+	var cardKeys = await cardStorage.keys();
+	if (cardKeys.length) {
+		//one line per card: with many large images, the whole file can be too long for a single text
+		var fileParts = [];
+		for (var item of cardKeys) {
+			fileParts.push(fileParts.length ? ',\n' : '[\n', new Blob([JSON.stringify({key:item, data:await cardStorage.get(item)})]));
+		}
+		fileParts.push('\n]');
 		var download = document.createElement('a');
-		download.href = URL.createObjectURL(new Blob([JSON.stringify(allSavedCards)], {type:'text'}));
+		download.href = URL.createObjectURL(new Blob(fileParts, {type:'text'}));
 		download.download = 'saved-cards.cardconjurer';
 		document.body.appendChild(download);
 		await download.click();
 		download.remove();
 	}
 }
-function uploadSavedCards(event) {
-	var reader = new FileReader();
-	reader.onload = function () {
-		JSON.parse(reader.result).forEach(item => saveCard(item));
+async function uploadSavedCards(event) {
+	var file = event.target.files[0];
+	if (!file) {return;}
+	try {
+		if (file.size < 100000000) {
+			for (var item of JSON.parse(await file.text())) {
+				if (!await saveCard(item)) {return;}
+			}
+			return;
+		}
+		//too large to read at once: downloadSavedCards writes one card per line
+		var reader = file.stream().pipeThrough(new TextDecoderStream()).getReader();
+		var lineParts = [];
+		var saveLine = async () => {
+			var line = lineParts.join('').trim().replace(/,$/, '');
+			lineParts = [];
+			return ['', '[', ']'].includes(line) || await saveCard(JSON.parse(line));
+		};
+		for (var chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
+			var pieces = chunk.value.split('\n');
+			for (var i = 0; i < pieces.length; i ++) {
+				if (i > 0 && !await saveLine()) {return;}
+				lineParts.push(pieces[i]);
+			}
+		}
+		await saveLine();
+	} catch (error) {
+		console.error(error);
+		notify('This file of saved cards could not be read completely.', 5);
 	}
-	reader.readAsText(event.target.files[0]);
 }
 //TUTORIAL TAB
 function loadTutorialVideo() {

@@ -335,24 +335,75 @@
 							</div>
 						</div>
 						<div class='readable-background padding margin-bottom'>
-							<h5 class='margin-bottom padding input-description'>Position/scale your art (X, Y, Scale, Rotation)<br>Art is now visually adjustable! Click and drag anywhere on the card to move your art around. Hold shift while doing so to scale, or control to rotate.</h5>
+							<h5 class='margin-bottom padding input-description'>Position/scale your art (X, Y, Scale, Rotation)<br>Art is now visually adjustable! Click and drag anywhere on the card to move your art around. Hold shift while doing so to scale, or control to rotate. With the mouse over the card, you can also scroll to scale, use the arrow keys to nudge the art (with shift: further), and Ctrl+Z to undo.</h5>
 							<div class='input-grid margin-bottom'>
-								<input id='art-x' type='number' class='input' oninput='artEdited();' value=0 aria-label='Art X Position'>
-								<input id='art-y' type='number' class='input' oninput='artEdited();' value=0 aria-label='Art Y Position'>
-								<input id='art-zoom' type='number' class='input' oninput='artEdited();' value=100 step=0.1 min=0 aria-label='Art Scale'>
-								<input id='art-rotate' type='number' class='input' oninput='artEdited();' value=0 step=1 min=0 max=360 aria-label='Art Rotation'>
+								<input id='art-x' type='number' class='input' oninput='artEdited();' value=0 step='any' aria-label='Art X Position'>
+								<input id='art-y' type='number' class='input' oninput='artEdited();' value=0 step='any' aria-label='Art Y Position'>
+								<input id='art-zoom' type='number' class='input' oninput='keepArtInPlace();' value=100 step='any' min=0 aria-label='Art Scale'>
+								<input id='art-rotate' type='number' class='input' oninput='keepArtInPlace();' value=0 step='any' min=-360 max=360 aria-label='Art Rotation'>
+							</div>
+							<h5 id='art-resolution' class='padding margin-bottom input-description hidden'></h5>
+							<div class='input-grid margin-bottom'>
+								<button class='input' onclick='startArtUndoStep(); centerArt(!card.landscape, !!card.landscape);'>Center Horizontally</button>
+								<button class='input' onclick='startArtUndoStep(); centerArt(!!card.landscape, !card.landscape);'>Center Vertically</button>
 							</div>
 							<div class='input-grid margin-bottom'>
-								<button class='input' onclick='centerArtX();'>Center Horizontally</button>
-								<button class='input' onclick='centerArtY();'>Center Vertically</button>
+								<button class='input' onclick='alignArt("top");'>Align Top</button>
+								<button class='input' onclick='alignArt("bottom");'>Align Bottom</button>
+							</div>
+							<div class='input-grid margin-bottom'>
+								<button class='input' onclick='alignArt("left");'>Align Left</button>
+								<button class='input' onclick='alignArt("right");'>Align Right</button>
+							</div>
+							<div class='input-grid margin-bottom'>
+								<button class='input' onclick='flipArt("horizontal");'>Flip Horizontally</button>
+								<button class='input' onclick='flipArt("vertical");'>Flip Vertically</button>
+							</div>
+							<div class='input-grid margin-bottom'>
+								<button class='input' onclick='startArtUndoStep(); fitArt("cover");'>Auto Fit Art</button>
+								<button class='input' onclick='startArtUndoStep(); fitArt("contain");'>Show Whole Art</button>
+							</div>
+							<div class='input-grid margin-bottom'>
+								<button class='input' onclick='startArtUndoStep(); fitArt(card.landscape ? "height" : "width");'>Fit Width</button>
+								<button class='input' onclick='startArtUndoStep(); fitArt(card.landscape ? "width" : "height");'>Fit Height</button>
 							</div>
 							<div class='input-grid'>
-								<button class='input' onclick='autoFitArt();'>Auto Fit Art</button>
+								<button class='input' onclick='undoArtEdit();'>Undo Art Change</button>
 								<label class='checkbox-container input' title='Do not auto-fit art when changing frames'>Preserve art position
 									<input id='art-preserve-position' type='checkbox' onchange='setPreserveArtPosition();'>
 									<span class='checkmark'></span>
 								</label>
 							</div>
+						</div>
+						<div class='readable-background padding margin-bottom'>
+							<h5 class='margin-bottom padding input-description'>Adjust the colors of your art</h5>
+							<div class='input-grid margin-bottom'>
+								<div>
+									<h5 class='input-description'>Brightness: <span id='art-brightness-value'>100%</span></h5>
+									<input id='art-brightness' type='range' class='input' min='0' max='200' value='100' step='1' oninput='artLookEdited();' aria-label='Art brightness'>
+								</div>
+								<div>
+									<h5 class='input-description'>Contrast: <span id='art-contrast-value'>100%</span></h5>
+									<input id='art-contrast' type='range' class='input' min='0' max='200' value='100' step='1' oninput='artLookEdited();' aria-label='Art contrast'>
+								</div>
+								<div>
+									<h5 class='input-description'>Saturation: <span id='art-saturation-value'>100%</span></h5>
+									<input id='art-saturation' type='range' class='input' min='0' max='200' value='100' step='1' oninput='artLookEdited();' aria-label='Art saturation'>
+								</div>
+							</div>
+							<div class='input-grid margin-bottom'>
+								<label class='checkbox-container input'>Grayscale
+									<input id='grayscale-art' type='checkbox' onchange='startArtUndoStep(); artLookEdited();'>
+									<span class='checkmark'></span>
+								</label>
+								<button class='input' onclick='resetArtColors();'>Reset Colors</button>
+							</div>
+							<h5 class='padding margin-bottom input-description'>Fill the part of the art area that your art doesn't cover</h5>
+							<select id='art-background' class='input' onchange='startArtUndoStep(); artLookEdited();' aria-label='Fill empty areas'>
+								<option value='none'>Leave empty</option>
+								<option value='blur'>Blurred copy of the art</option>
+								<option value='fade'>Blurred copy, art fades into it</option>
+							</select>
 						</div>
 						<div class='readable-background padding margin-bottom'>
 							<h5 class='margin-bottom padding input-description'>Paint the art over the frame<br>Turn on the brush, then paint on the card preview. While it's on, art hidden by the frame shines through faintly (only in the preview).</h5>
@@ -421,13 +472,6 @@
 								<h5 class='margin-bottom padding input-description'>Or add a cutout: your art with a transparent background, not cropped</h5>
 								<input type='file' accept='.png, .webp' class='input' oninput='uploadFiles(event.target.files, importArtBrushCutout); this.value = "";' data-dropFunction='importArtBrushCutout' data-otherParams='' aria-label='Upload cutout'>
 							</div>
-						</div>
-						<div class='readable-background padding margin-bottom'>
-							<h5 class='input-description margin-bottom'>Make the art grayscale</h5>
-							<label class='checkbox-container input'>Grayscale
-								<input id='grayscale-art' type='checkbox' onchange='drawCard();'>
-								<span class='checkmark'></span>
-							</label>
 						</div>
 						<div class='readable-background padding margin-bottom'>
 							<h5 class='padding margin-bottom input-description'>Clears the art, making it blank</h5>
@@ -794,10 +838,10 @@
 								How are my cards saved?
 							</h5>
 							<div class='padding'>
-								<h5 class='margin-top'>Cards are saved on your computer under your browser's localstorage, which usually has a limit of 5MB and cannot be changed.</h5>
-								<h5 class='margin-top'>Unfortunately, this means that if you save a lot of cards, you could run out of space.</h5>
-								<h5 class='margin-top'>Your localstorage runs out of space especially fast when you upload images directly from your computer, because the image itself has to be saved. However, if possible, uploading images via URL will save massive amounts of space, allowing you to save many more cards.</h5>
-								<h5 class='margin-top'>And if you do run out of space, don't worry! You can download all saved cards then delete all saved cards,  freeing up all 5MB of space. And when you'd like to edit the cards you previously downloaded/deleted, you can reupload them via the file upload (under "Upload previously downloaded cards").</h5>
+								<h5 class='margin-top'>Cards are saved on your computer, in your browser's own database (IndexedDB). It can use a large part of the free space on your disk, so you can save many cards.</h5>
+								<h5 class='margin-top'>Images you select from your computer are copied into the app's local_art folder, and the card only contains their path. So keep that folder, and copy it as well when you move your cards to another computer. (If the app isn't started with its launcher, the images are saved inside the cards.)</h5>
+								<h5 class='margin-top'>Cards you saved with an older version (in the browser's localstorage, which was limited to 5MB) are moved over automatically.</h5>
+								<h5 class='margin-top'>The cards only exist in this browser. Clearing the browser's data for this site deletes them, so please download all saved cards as a file from time to time as a backup. You can upload that file again above.</h5>
 							</div>
 						</div>
 					</div>
@@ -1073,6 +1117,7 @@
 
 	</div>
 	<script defer src='/js/autoFrame.js'></script>
+	<script defer src='/js/cardStorage.js'></script>
 	<script defer src='/js/creator-23.js'></script>
 	<script defer src='/js/frameSearch.js'></script>
 <!-- END OF CONTENT -->

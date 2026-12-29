@@ -75,19 +75,25 @@ async function uploadFiles(filesRaw, destination, otherParams = '') {
 			return;
 		}
 	}
-	files.forEach(file => {
+	for (const file of files) {
+		//the card creator keeps the images as files, if it can
+		const storedPath = typeof storeImageFile == 'function' ? await storeImageFile(file, destination) : null;
+		if (storedPath) {
+			destination(storedPath, otherParams.includes('filename') ? 'filename=' + file.name : otherParams);
+			continue;
+		}
 		var reader = new FileReader();
-		reader.onloadend = function () {
+		reader.onloadend = function (event) {
 			if (otherParams.includes('filename')) {
 				otherParams = 'filename=' + file.name;
 			}
-			destination(reader.result, otherParams);
+			destination(event.target.result, otherParams);
 		}
 		reader.onerror = function () {
 			destination('/img/blank.png', otherParams);
 		}
 		reader.readAsDataURL(file);
-	})
+	}
 }
 
 //Collapsible elements
