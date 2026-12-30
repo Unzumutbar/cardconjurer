@@ -1901,7 +1901,7 @@ function prideAddExtension(frames, margin) {
 // Borderless (Alt) layout: default type line width, and the one some Pride options use (in pixels)
 var prideAltTypeWidthDefault = 0.8292;
 function prideSetTypeWidth(typeWidth) {
-	if (!card.text.type || !['borderless', 'prideTokenBorderless', 'sagaPrideBorderless', 'genericShowcase', 'tokenBorderlessShort', 'tokenShowcaseShort', 'sagaBorderless', 'adventureBorderless', 'prepareBorderless'].includes(card.version)) {
+	if (!card.text.type || !['borderless', 'prideTokenBorderless', 'sagaPrideBorderless', 'genericShowcase', 'tokenBorderlessShort', 'tokenShowcaseShort', 'sagaBorderless', 'sagaBorderlessDFC', 'adventureBorderless', 'prepareBorderless'].includes(card.version)) {
 		return;
 	}
 	if (typeWidth) {
@@ -1964,6 +1964,7 @@ async function prideImportAgain(face, previousText) {
 // Makes room for the badge in the title bar and adds the text boxes for the other face (or undoes both).
 // The original positions are kept on the text boxes, so they are gone when another layout is loaded.
 function prideFaceText(info, lightTextBox) {
+	borderlessFaceText(null);
 	var saga = card.version == 'sagaPrideBorderless';
 	var planeswalker = card.version.includes('planeswalker');
 	var mode = info.modal ? 'modal' : (info.side ? 'transform' : null);
@@ -2514,14 +2515,18 @@ function showcasePlainLayers(style, colors, layers) {
 // ============================================================================
 // Borderless (Alt) and Borderless with the 1/8th inch margin and the Borderless Extension.
 // Tokens and emblems get the borderless token frame with the short text box.
-// With Borderless (Alt), Sagas, Adventures and creatures with a prepare spell get their own borderless layouts.
+// With Borderless (Alt), Sagas, Adventures and creatures with a prepare spell get their own borderless layouts,
+// transforming cards get the frames with the transform icon, and Spree cards the one with the plus.
 var BORDERLESS_MARGIN_AUTO_FRAMES = ['BorderlessMargin', 'GenericShowcaseMargin'];
-var borderlessMarginVersions = {Borderless:'borderless', GenericShowcase:'genericShowcase', TokenBorderlessShort:'tokenBorderlessShort', TokenShowcaseShort:'tokenShowcaseShort', SagaBorderless:'sagaBorderless', AdventureBorderless:'adventureBorderless', PrepareBorderless:'prepareBorderless'};
-var borderlessSpecialPacks = {saga:'SagaBorderless', adventure:'AdventureBorderless', prepare:'PrepareBorderless'};
+var borderlessMarginVersions = {Borderless:'borderless', GenericShowcase:'genericShowcase', TokenBorderlessShort:'tokenBorderlessShort', TokenShowcaseShort:'tokenShowcaseShort', SagaBorderless:'sagaBorderless', SagaBorderlessDFC:'sagaBorderlessDFC', AdventureBorderless:'adventureBorderless', PrepareBorderless:'prepareBorderless'};
+var borderlessSpecialPacks = {saga:'SagaBorderless', sagaDFC:'SagaBorderlessDFC', adventure:'AdventureBorderless', prepare:'PrepareBorderless'};
 var borderlessMarginBuildCount = 0;
 
 // Returns true when `frame` is one of these options and has been handled.
 function autoBorderlessMarginFrame(frame, colors) {
+	if (frame != 'BorderlessMargin') {
+		borderlessFaceText(null); // other options can use the same layout
+	}
 	if (!BORDERLESS_MARGIN_AUTO_FRAMES.includes(frame)) {
 		return false;
 	}
@@ -2531,10 +2536,16 @@ function autoBorderlessMarginFrame(frame, colors) {
 	var token = !planeswalker && /\b(token|emblem)\b/i.test(type);
 	var pack = token ? (alt ? 'TokenBorderlessShort' : 'TokenShowcaseShort') : (alt ? 'Borderless' : 'GenericShowcase');
 	var special = alt && !token && !planeswalker ? getBorderlessSpecial(type) : null;
+	var faceInfo = alt && !token && !planeswalker ? getBorderlessFaceInfo(type, special) : {side:null};
 	if (special) {
-		pack = borderlessSpecialPacks[special];
+		pack = borderlessSpecialPacks[special == 'saga' && faceInfo.side ? 'sagaDFC' : special];
 	}
-	autoBorderlessMarginBuild(colors, card.text.mana.text, type, alt, token, planeswalker, pack, special);
+	var backInfo = special == 'saga' ? getTransformInfo() : faceInfo; // a saga can be the back side itself
+	var spree = alt && !token && !planeswalker && !special && !faceInfo.side && isBorderlessSpree();
+	if (colors.length == 0 && backInfo.side == 'back' && backInfo.colors) {
+		colors = backInfo.colors; // back sides have no mana cost: use the colors from the import
+	}
+	autoBorderlessMarginBuild(colors, card.text.mana.text, type, alt, token, planeswalker, pack, special, faceInfo, spree);
 	return true;
 }
 
@@ -2566,6 +2577,80 @@ function getBorderlessSpecial(type_line) {
 	return manual ? manual[1] : null;
 }
 
+// Like getTransformInfo(), but without the cards that have no borderless transform frame (their `side` is
+// null). It is remembered on the card, so that an imported card can be renamed.
+function getBorderlessFaceInfo(type_line, special) {
+	var info = getTransformInfo();
+	var saga = special == 'saga';
+	if ('modal' in info || autoFrameImport) {
+		delete card.borderlessFaceInfo;
+		// battles have a layout of their own, and sagas only a front side
+		if (info.side && (!special || saga) && !(saga && info.side == 'back') && !/\bbattle\b/i.test(type_line)) {
+			card.borderlessFaceInfo = info;
+			return info;
+		}
+		return {side:null};
+	}
+	// not imported or renamed: the rules text (or a frame that was loaded by hand) says what it is
+	var known = card.borderlessFaceInfo;
+	if (saga) {
+		var rules = ['rules', 'ability0', 'ability1', 'ability2', 'ability3'].map(key => card.text[key] ? card.text[key].text : '').join(' ');
+		if (known && known.side == 'front') {
+			return known;
+		}
+		return card.version == 'sagaBorderlessDFC' || /\btransform(s|ed)?\b/i.test(rules) ? {side:'front', effects:[]} : {side:null};
+	}
+	if (special || /\bbattle\b/i.test(type_line)) {
+		return {side:null};
+	}
+	if (known && (known.side == 'back' ? card.text.mana.text.trim() == '' : info.side == 'front')) {
+		return known;
+	}
+	return info;
+}
+
+// Spree cards: from the import data, or because their rules text begins with it
+function isBorderlessSpree() {
+	var face = getBorderlessImportedFace();
+	var rules = (card.text.rules ? card.text.rules.text : '').replace(/\{[^}]*\}/g, '');
+	return Boolean(face && (face.keywords || []).includes('Spree')) || /^\s*spree\b/i.test(rules);
+}
+
+// Makes room for the transform icon in the title bar and adds the reverse P/T of a front side (or undoes
+// both, with `side` null). The original position is kept on the title, so it is gone when another layout is
+// loaded. Returns true if something changed.
+function borderlessFaceText(side) {
+	var title = card.text.title;
+	var previous = title ? title.borderlessFace : null;
+	if (!title || (previous ? previous.side : null) == side) {
+		return false;
+	}
+	var editedText = Object.keys(card.text)[selectedTextIndex];
+	var textOptions = Object.assign({}, card.text);
+	if (previous) {
+		Object.assign(title, {x:previous.x, width:previous.width});
+		delete title.borderlessFace;
+		if (previous.side == 'front') {
+			delete textOptions.pt2;
+		}
+	}
+	if (side) {
+		title.borderlessFace = {side:side, x:title.x, width:title.width};
+		title.width = 0.7547;
+		if (side == 'front') {
+			title.x = 0.16;
+			textOptions.pt2 = {name:'Reverse PT', text:'', x:0.086, y:0.842, width:0.838, height:0.0362, size:0.0291, oneLine:true, color:'#aaa', align:'right', font:'belerenbsc'};
+		}
+	}
+	loadTextOptions(textOptions);
+	// keep editing the same text box
+	var editedIndex = Object.keys(card.text).indexOf(editedText);
+	if (editedIndex > 0) {
+		document.querySelector('#text-options').children[editedIndex].click();
+	}
+	return true;
+}
+
 // Fills in the adventure or prepare spell after switching from a layout that has no text boxes for it
 function borderlessSpellText(face, imported) {
 	if (!face || !imported && ['title2', 'type2', 'rules2', 'mana2'].some(key => card.text[key].text)) {
@@ -2583,16 +2668,24 @@ function borderlessSpellText(face, imported) {
 
 // The frame layers of the special layouts, top layer first. Everything but the title bars and
 // pinlines is the same for all colors.
+// `special` can also be 'sagaDFC' (the front side of a transforming saga), 'front', 'frontPlain' (without the
+// notch for the reverse P/T) or 'back' for other transforming cards, or 'spree'.
 function borderlessSpecialLayers(special, colors, mana_cost, type_line, mana2Text) {
 	var properties = cardFrameProperties(colors, mana_cost, type_line, '', 'Borderless');
-	var folder = '/img/frames/' + special + '/borderless/';
+	if (special == 'frontPlain') {
+		// the upper half of the front side's frame and the lower half of the back side's
+		var half = (side, name) => borderlessSpecialLayers(side, colors, mana_cost, type_line, mana2Text).map(item => Object.assign(item, {masks:[...item.masks, {src:'/img/frames/m15/transform/borderlessAlt/masks/mask' + name + 'Half.png', name:name + ' Half'}]}));
+		return [...half('front', 'Top'), ...half('back', 'Bottom')];
+	}
+	var transformFolder = '/img/frames/m15/transform/borderlessAlt/';
+	var folder = {sagaDFC:'/img/frames/saga/borderlessDFC/', front:transformFolder, back:transformFolder + 'back/', spree:'/img/frames/m15/spree/borderless/'}[special] || '/img/frames/' + special + '/borderless/';
 	var letterOf = color => color[0].toUpperCase(); // without the land indicator
-	var layer = (color, masks) => ({name:showcaseColorNames[color] + ' Frame', src:folder + color.toLowerCase() + '.png', masks:masks});
+	var layer = (color, masks) => ({name:showcaseColorNames[color] + ' Frame', src:folder + ((special == 'front' || special == 'back') && color == 'L' ? 'L' : color.toLowerCase()) + '.png', masks:masks});
 	var cutout = (name, mask) => ({name:name, src:'/img/black.png', masks:[mask], erase:true});
-	var pinline = {src:special == 'saga' ? '/img/frames/saga/prideBorderless/maskPinline.png' : folder + 'maskPinline.png', name:'Pinline'};
+	var pinline = {src:{saga:'/img/frames/saga/prideBorderless/maskPinline.png', front:transformFolder + 'masks/maskPinlineFront.png', back:transformFolder + 'masks/maskPinlineBack.png'}[special] || folder + 'maskPinline.png', name:'Pinline'};
 	var base = letterOf(properties.typeTitle);
 	var layers = [];
-	if (special != 'saga') {
+	if (special == 'adventure' || special == 'prepare') {
 		// the title bars of the spell have the colors of its own mana cost
 		var spellColors = ['W', 'U', 'B', 'R', 'G'].filter(color => mana2Text.toUpperCase().includes(color));
 		var spell = spellColors.length == 1 ? spellColors[0] : (spellColors.length == 2 && mana2Text.includes('/') ? 'L' : (spellColors.length > 1 ? 'M' : (mana2Text ? 'C' : base)));
@@ -2620,7 +2713,7 @@ function borderlessSpecialLayers(special, colors, mana_cost, type_line, mana2Tex
 	return layers;
 }
 
-async function autoBorderlessMarginBuild(colors, mana_cost, type_line, alt, token, planeswalker, pack, special) {
+async function autoBorderlessMarginBuild(colors, mana_cost, type_line, alt, token, planeswalker, pack, special, faceInfo, spree) {
 	var build = ++ borderlessMarginBuildCount;
 	var selectedFrameOption = document.querySelector('#autoFrame').value;
 	var importedFace = autoFrameImport;
@@ -2660,16 +2753,43 @@ async function autoBorderlessMarginBuild(colors, mana_cost, type_line, alt, toke
 	if (special == 'saga') {
 		sagaEdited(); // the margin resized the canvas the chapters are drawn on
 	}
+	// (sagas have a layout of their own for this)
+	var changedFace = borderlessFaceText(special == 'saga' ? null : faceInfo.side);
+	if (faceInfo.side == 'front' && card.text.pt2 && (importedFace || changedFace || card.version != previousVersion)) {
+		card.text.pt2.text = faceInfo.reversePT || (importedFace ? '' : card.text.pt2.text);
+	}
 	if (!planeswalker) {
 		prideSetTypeWidth(1425); // type line width in pixels
 	}
+	var pips = prideFacePips(faceInfo);
 
 	var power = card.text.pt ? card.text.pt.text : '';
 	var mana2Text = card.text.mana2 ? card.text.mana2.text : '';
 	var newFrames = buildAutoFrames('Borderless', colors, mana_cost, type_line, power, mana2Text);
 	if (special) {
 		// the crown and the P/T box stay the same
-		newFrames = newFrames.filter(item => /Crown|Power\/Toughness/.test(item.name)).concat(borderlessSpecialLayers(special, colors, mana_cost, type_line, mana2Text));
+		newFrames = newFrames.filter(item => /Crown|Power\/Toughness/.test(item.name)).concat(borderlessSpecialLayers(special == 'saga' && faceInfo.side ? 'sagaDFC' : special, colors, mana_cost, type_line, mana2Text));
+	} else if (faceInfo.side || spree) {
+		var face = spree ? 'spree' : (faceInfo.side == 'front' && !card.text.pt2.text.trim() ? 'frontPlain' : faceInfo.side);
+		newFrames = newFrames.filter(item => /Crown|Power\/Toughness/.test(item.name)).concat(borderlessSpecialLayers(face, colors, mana_cost, type_line, ''));
+	}
+	if (faceInfo.side) {
+		var isBack = faceInfo.side == 'back';
+		// the crowns leave room for the icon
+		newFrames.forEach(item => {
+			var crownMatch = item.src.match(/\/m15\/crowns\/m15Crown(\w)Floating\.png$/);
+			if (crownMatch && isBack) {
+				item.src = '/img/frames/m15/transform/crowns/floating/backRight/' + (crownMatch[1] == 'L' ? 'L' : crownMatch[1].toLowerCase()) + '.png';
+				item.bounds = {x:0, y:0, width:1, height:1};
+			} else if (crownMatch) {
+				item.src = '/img/frames/m15/transform/crowns/floating/' + crownMatch[1].toLowerCase().replace('c', 'a') + '.png';
+			}
+		});
+		newFrames = [
+			{name:'Transform Icon (' + (isBack ? 'Back' : 'Front') + ')', src:'/img/frames/m15/transform/icons/' + showcaseTransformIcon(faceInfo), masks:[], bounds:{x:isBack ? 1737/2010 : 0.0594, y:0.0505, width:0.0734, height:0.0524}},
+			...prideFaceLayers(faceInfo, pips).top.filter(item => / Pip/.test(item.name)),
+			...newFrames
+		];
 	}
 	var tokenMasks = '/img/frames/m15/borderless/token/';
 	newFrames.forEach(item => {
@@ -2776,6 +2896,9 @@ function getTransformInfo() {
 			info.colors = face.colors || [];
 			info.pips = face.color_indicator || [];
 			info.effects = face.frame_effects || [];
+			// a saga that transforms (both sides have this)
+			var frontType = (back ? otherFace : face).type_line || '';
+			info.saga = /\bsaga\b/i.test(frontType) && !/\bcreature\b/i.test(frontType);
 		}
 		card.transformInfo = info;
 	}

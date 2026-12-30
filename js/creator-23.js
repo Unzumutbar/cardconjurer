@@ -4913,7 +4913,7 @@ function changeCardIndex() {
 			card.text[key].text = '';
 		});
 		// Also forget the spell of a previous adventure or prepare card, or it would return with the next frame that has room for it
-		['title2', 'type2', 'rules2', 'mana2'].forEach(key => savedTextContents[key] = '');
+		['title2', 'type2', 'rules2', 'mana2', 'pt2'].forEach(key => savedTextContents[key] = '');
 		
 		// Restore descriptive texts
 		Object.keys(savedDescriptiveTexts).forEach(field => {

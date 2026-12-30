@@ -8,6 +8,7 @@ loadFramePacks([
 	{name:'Borderless Alt (Front)', value:'TransformBorderlessAltFront'},
 	{name:'Extended Art (Front)', value:'TransformExtendedFront'},
 	{name:'Sagas (Front)', value:'SagaDFC'},
+	{name:'Sagas Borderless Alt (Front)', value:'SagaBorderlessDFC'},
 	{name:'Saga Creatures (Front)', value: 'SagaCreatureFront'},
 	{name:'Saga Creatures (Back)', value: 'SagaCreatureBack'},
 	{name:'Saga Creatures (Universes Beyond) (Front)', value: 'SagaCreatureUBFront'},
