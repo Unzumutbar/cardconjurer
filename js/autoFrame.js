@@ -1901,7 +1901,7 @@ function prideAddExtension(frames, margin) {
 // Borderless (Alt) layout: default type line width, and the one some Pride options use (in pixels)
 var prideAltTypeWidthDefault = 0.8292;
 function prideSetTypeWidth(typeWidth) {
-	if (!card.text.type || !['borderless', 'prideTokenBorderless', 'sagaPrideBorderless', 'genericShowcase', 'tokenBorderlessShort', 'tokenShowcaseShort', 'sagaBorderless', 'sagaBorderlessDFC', 'adventureBorderless', 'prepareBorderless'].includes(card.version)) {
+	if (!card.text.type || !['borderless', 'prideTokenBorderless', 'sagaPrideBorderless', 'genericShowcase', 'tokenBorderlessShort', 'tokenShowcaseShort', 'sagaBorderless', 'sagaBorderlessDFC', 'adventureBorderless', 'prepareBorderless', 'stationBorderless'].includes(card.version)) {
 		return;
 	}
 	if (typeWidth) {
@@ -2517,10 +2517,12 @@ function showcasePlainLayers(style, colors, layers) {
 // Tokens and emblems get the borderless token frame with the short text box.
 // With Borderless (Alt), Sagas, Adventures and creatures with a prepare spell get their own borderless layouts,
 // transforming cards get the frames with the transform icon, and Spree cards the one with the plus.
+// Cards with station abilities get the borderless station layout.
 var BORDERLESS_MARGIN_AUTO_FRAMES = ['BorderlessMargin', 'GenericShowcaseMargin'];
-var borderlessMarginVersions = {Borderless:'borderless', GenericShowcase:'genericShowcase', TokenBorderlessShort:'tokenBorderlessShort', TokenShowcaseShort:'tokenShowcaseShort', SagaBorderless:'sagaBorderless', SagaBorderlessDFC:'sagaBorderlessDFC', AdventureBorderless:'adventureBorderless', PrepareBorderless:'prepareBorderless'};
-var borderlessSpecialPacks = {saga:'SagaBorderless', sagaDFC:'SagaBorderlessDFC', adventure:'AdventureBorderless', prepare:'PrepareBorderless'};
+var borderlessMarginVersions = {Borderless:'borderless', GenericShowcase:'genericShowcase', TokenBorderlessShort:'tokenBorderlessShort', TokenShowcaseShort:'tokenShowcaseShort', SagaBorderless:'sagaBorderless', SagaBorderlessDFC:'sagaBorderlessDFC', AdventureBorderless:'adventureBorderless', PrepareBorderless:'prepareBorderless', StationBorderless:'stationBorderless'};
+var borderlessSpecialPacks = {saga:'SagaBorderless', sagaDFC:'SagaBorderlessDFC', adventure:'AdventureBorderless', prepare:'PrepareBorderless', station:'StationBorderless'};
 var borderlessMarginBuildCount = 0;
+var stationConvertedRules = '';
 
 // Returns true when `frame` is one of these options and has been handled.
 function autoBorderlessMarginFrame(frame, colors) {
@@ -2560,20 +2562,23 @@ function getBorderlessImportedFace() {
 	return face && title && [face, getOtherFace(face)].some(item => item && plain(item.name) == title) ? face : null;
 }
 
-// Which special layout the card needs: 'saga', 'adventure', 'prepare' or null
+// Which special layout the card needs: 'saga', 'station', 'adventure', 'prepare' or null
 function getBorderlessSpecial(type_line) {
 	// saga creatures have a P/T box and rules text, so they keep the normal frame
 	if (/\bsaga\b/i.test(type_line) && !/\bcreature\b/i.test(type_line)) {
 		return 'saga';
 	}
 	var face = getBorderlessImportedFace();
+	if (isStationText(face ? face.oracle_text : (card.text.rules ? card.text.rules.text : ''))) {
+		return 'station';
+	}
 	if (face) {
 		// Omens have the same layout in the card data, but their own frame
 		var omen = [face, getOtherFace(face)].some(item => item && /\bomen\b/i.test(item.type_line));
 		return ['adventure', 'prepare'].includes(face.layout) && !omen ? face.layout : null;
 	}
 	// not imported: keep the kind of frame that was loaded by hand
-	var manual = card.version.match(/^(adventure|prepare)/);
+	var manual = card.version.match(/^(adventure|prepare|station)/);
 	return manual ? manual[1] : null;
 }
 
@@ -2742,8 +2747,15 @@ async function autoBorderlessMarginBuild(colors, mana_cost, type_line, alt, toke
 			borderlessSpellText(spellFace, importedFace);
 		}
 		// to or from a saga, the text boxes are different ones
-		if ((special == 'saga' || previousVersion.includes('saga')) && await prideImportAgain(importedFace, previousText)) {
+		if ((special == 'saga' || special == 'station' || /saga|station/.test(previousVersion)) && await prideImportAgain(importedFace, previousText)) {
 			return;
+		}
+		if (special == 'station') {
+			// each rules text is only converted once, so that switching back and forth keeps edited abilities
+			var stationRules = importedFace ? importedFace.oracle_text : previousRules;
+			if ((importedFace || stationRules != stationConvertedRules) && fillStationText(stationRules)) {
+				stationConvertedRules = savedTextContents.rules;
+			}
 		}
 	}
 	await prideEnableMargin();
@@ -2752,6 +2764,8 @@ async function autoBorderlessMarginBuild(colors, mana_cost, type_line, alt, toke
 	}
 	if (special == 'saga') {
 		sagaEdited(); // the margin resized the canvas the chapters are drawn on
+	} else if (special == 'station') {
+		updateStationAuto(colors);
 	}
 	// (sagas have a layout of their own for this)
 	var changedFace = borderlessFaceText(special == 'saga' ? null : faceInfo.side);
@@ -2763,10 +2777,11 @@ async function autoBorderlessMarginBuild(colors, mana_cost, type_line, alt, toke
 	}
 	var pips = prideFacePips(faceInfo);
 
-	var power = card.text.pt ? card.text.pt.text : '';
+	// (the station layout draws its P/T box itself)
+	var power = card.text.pt && special != 'station' ? card.text.pt.text : '';
 	var mana2Text = card.text.mana2 ? card.text.mana2.text : '';
 	var newFrames = buildAutoFrames('Borderless', colors, mana_cost, type_line, power, mana2Text);
-	if (special) {
+	if (special && special != 'station') {
 		// the crown and the P/T box stay the same
 		newFrames = newFrames.filter(item => /Crown|Power\/Toughness/.test(item.name)).concat(borderlessSpecialLayers(special == 'saga' && faceInfo.side ? 'sagaDFC' : special, colors, mana_cost, type_line, mana2Text));
 	} else if (faceInfo.side || spree) {

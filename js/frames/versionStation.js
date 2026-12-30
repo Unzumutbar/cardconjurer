@@ -141,6 +141,9 @@ if (!loadedVersions.includes('/js/frames/versionStation.js')) {
 	
 	fixStationInputs(stationEdited);
 } else {
+	// a card that was not a station card before has no settings yet
+	initializeStationDefaults();
+	
 	// Clear existing watchers before setting up new ones
 	clearStationListeners();
 	
@@ -151,6 +154,10 @@ if (!loadedVersions.includes('/js/frames/versionStation.js')) {
 	fixStationInputs(stationEdited);
 }
 
+// The badge and P/T images still have the colors of the previous station card
+updateBadgeImageFromMana();
+updatePTImageFromMana();
+
 // Override textEdited function to handle station-specific updates
 if (typeof window.originalTextEdited === 'undefined' && typeof textEdited === 'function') {
 	window.originalTextEdited = textEdited;
@@ -159,7 +166,7 @@ if (typeof window.originalTextEdited === 'undefined' && typeof textEdited === 'f
 		window.originalTextEdited();
 		
 		// Add station-specific handling
-		if (typeof updateBadgeImageFromMana === 'function' && typeof updatePTImageFromMana === 'function') {
+		if (card.version.includes('station') && card.station && typeof updateBadgeImageFromMana === 'function' && typeof updatePTImageFromMana === 'function') {
 			const textKey = Object.keys(card.text)[selectedTextIndex];
 			if (textKey === 'mana') {
 				// Mana cost changed - update badge, PT image, and square colors
@@ -216,6 +223,16 @@ function extractManaSymbols(manaText) {
 	});
 	
 	return Array.from(colorSymbols);
+}
+
+// 'w', 'u', 'b', 'r', 'g', 'm' (multicolored) or '' (colorless). Lands have no mana cost, so the auto frame
+// passes on the colors it found.
+function getStationColorKey() {
+	if (typeof card.station?.frameColor == 'string' && document.querySelector('#autoFrame').value == 'BorderlessMargin') {
+		return card.station.frameColor;
+	}
+	const manaSymbols = extractManaSymbols(card.text?.mana?.text || '');
+	return manaSymbols.length > 1 ? 'm' : (manaSymbols[0] || '');
 }
 
 function setupDrawingContext(context, settings = {}) {
@@ -611,12 +628,7 @@ function updatePTColorMode() {
 function updateImageFromMana(imageType, imageProp, colorModeProp) {
 	if (card.station[colorModeProp] !== 'auto' || !card.text?.mana) return;
 	
-	const manaSymbols = extractManaSymbols(card.text.mana.text || '');
-	let suffix = 'a';
-	
-	if (manaSymbols.length === 1) suffix = manaSymbols[0];
-	else if (manaSymbols.length > 1) suffix = 'm';
-	
+	const suffix = getStationColorKey() || 'a';
 	const imagePath = `/img/frames/station/${imageType}/${suffix}.png`;
 	const image = window[imageProp];
 	
@@ -754,8 +766,141 @@ function updateStationTextPositions() {
 	}
 	
 	if (positionsChanged) {
-		setTimeout(() => { if (typeof textEdited === 'function') textEdited(); }, 10);
+		drawTextBuffer();
 		setTimeout(() => { if (typeof drawCard === 'function') drawCard(); }, 20);
+	}
+}
+
+//=====================================
+// RULES TEXT
+//=====================================
+
+// Fills the abilities and badges from a card's whole rules text. Returns false if it has no station abilities.
+function fillStationText(rulesText, fontCode = '') {
+	const data = parseStationCard(rulesText);
+	if (!data) return false;
+	
+	const format = text => {
+		if (!text) return '';
+		if (!text.includes('{i}')) {
+			// reminder texts and ability words are in italics
+			text = text.replace(/\([^)]+\)/g, '{i}$&{/i}').replace(/^(?!Exhaust|Boast|Cycling)[^"{\n\u2014]+(?= \u2014 )/gm, '{i}$&{/i}');
+		}
+		return fontCode + curlyQuotes(text);
+	};
+	const abilities = data.stationAbilities.map(item => ({number: item.number, text: item.text}));
+	while (abilities.length > 2) {
+		// there is only room for two
+		const last = abilities.pop();
+		abilities[1].text += '\n' + last.number + ' | ' + last.text;
+	}
+	const single = abilities.length === 1;
+	const texts = single ?
+		[data.preStationText, data.reminderText, abilities[0].text] :
+		[[data.preStationText, data.reminderText].filter(text => text).join('\n'), abilities[0].text, abilities[1].text];
+	texts.forEach((text, i) => { card.text['ability' + i].text = format(text); });
+	savedTextContents.rules = format(rulesText); // for a layout with a normal text box
+	
+	// with a single ability, the first square holds the station reminder text and has no color or badge
+	card.station.disableFirstAbility = single;
+	card.station.badgeValues = single ? ['', '', abilities[0].number] : ['', abilities[0].number, abilities[1].number];
+	fixStationInputs();
+	layoutStationText();
+	
+	// show the new text in the editor
+	const selectedText = Object.values(card.text)[selectedTextIndex];
+	if (selectedText) document.querySelector('#text-editor').value = selectedText.text;
+	return true;
+}
+
+// Number of pixels (in height) a text needs at a font size
+function measureStationText(text, size, width) {
+	if (document.querySelector('#hide-reminder-text').checked) {
+		text = text.replace(/ ?\{i\}\([^)]+\)\{\/i\}/g, '');
+	}
+	if (!text.trim()) return 0;
+	const context = stationPreFrameContext;
+	context.save();
+	let height = size * 0.15;
+	text.split(/\n|\{lns\}|\{line\}/).forEach((paragraph, i) => {
+		height += size * (i ? 1.35 : 1);
+		let lineWidth = 0;
+		let italic = false;
+		paragraph.split(' ').forEach(word => {
+			let wordWidth = 0;
+			word.split(/(\{[^}]*\})/).forEach(part => {
+				if (/^\{\/?i\}$/.test(part)) italic = part === '{i}';
+				else if (/^\{[^}]{1,4}\}$/.test(part)) wordWidth += size * 0.84; // mana symbol
+				else if (!part.startsWith('{')) {
+					context.font = size + 'px ' + (italic ? 'mplantini' : 'mplantin');
+					wordWidth += context.measureText(part).width;
+				}
+			});
+			if (lineWidth && lineWidth + wordWidth > width) {
+				height += size;
+				lineWidth = 0;
+			}
+			lineWidth += wordWidth + size * 0.25;
+		});
+	});
+	context.restore();
+	return height;
+}
+
+// Divides the text box between the abilities, so that all of them can have the same, largest possible text size
+function layoutStationText() {
+	const texts = [0, 1, 2].map(i => card.text['ability' + i]);
+	if (!card.station?.squares || texts.some(item => !item)) return;
+	
+	const disabled = card.station.disableFirstAbility;
+	const squareWidth = card.station.squares[1].width * 0.9;
+	const widths = [
+		texts[0].width * card.width,
+		disabled ? (card.station.disabledTextWidth || 0.825) * card.width : squareWidth,
+		squareWidth * (card.text.pt?.text?.trim() ? 0.865 : 1)
+	];
+	const top = Math.round(0.6303 * card.height);
+	const minDistance = card.station.importSettings?.versionOverrides?.[card.version]?.minDistanceFromBottom || card.station.minDistanceFromBottom;
+	const available = card.height - scaleHeight(minDistance / 2100) - top;
+	const badgeHeight = card.station.badgeSettings.height + 8;
+	
+	let size = 0.0362;
+	let heights;
+	for (; size >= 0.012; size -= 0.0004) {
+		const needed = texts.map((item, i) => measureStationText(item.text, size * card.height, widths[i]));
+		// (the text of a square has 90% of its height)
+		heights = [needed[0], (needed[1] + 8) / 0.9, Math.max((needed[2] + 14) / 0.9, badgeHeight)];
+		heights[1] = needed[1] ? (disabled ? needed[1] / 0.9 : Math.max(heights[1], badgeHeight)) : (disabled ? 0 : badgeHeight);
+		if (heights[0] + heights[1] + heights[2] <= available) break;
+	}
+	const used = heights.filter(height => height).length;
+	const spare = Math.max(0, available - heights[0] - heights[1] - heights[2]) / used;
+	heights = heights.map(height => height ? Math.floor(height + spare) : 0);
+	
+	texts.forEach(item => { item.size = size; });
+	Object.assign(texts[0], {y: top / card.height, height: Math.max(heights[0], 1) / card.height});
+	card.station.squares[1].y = top + heights[0] - Math.round(card.station.baseTextPositions.ability1.y * card.height);
+	card.station.squares[1].height = heights[1];
+	card.station.layoutText = getStationLayoutText();
+	fixStationInputs(stationEdited);
+	drawTextBuffer();
+}
+
+function getStationLayoutText() {
+	return JSON.stringify([card.text.ability0.text, card.text.ability1.text, card.text.ability2.text, Boolean(card.text.pt.text.trim()), Boolean(card.station.disableFirstAbility), document.querySelector('#hide-reminder-text').checked]);
+}
+
+// For the auto frame: `colors` are the ones it found. Heights that were set by hand are kept until a text changes.
+function updateStationAuto(colors) {
+	const found = [...new Set(colors)];
+	card.station.frameColor = found.length > 1 ? 'm' : (found[0] || '').toLowerCase();
+	updateBadgeImageFromMana();
+	updatePTImageFromMana();
+	updateSquareColorsFromMana();
+	if (card.station.layoutText != getStationLayoutText()) {
+		layoutStationText();
+	} else {
+		fixStationInputs(stationEdited);
 	}
 }
 
@@ -825,13 +970,7 @@ function stationEdited() {
 	
 	if (mode1 === 'auto' && mode2 === 'auto') {
 		// In auto mode, update second square opacity based on first square opacity
-		const manaText = card.text?.mana?.text || '';
-		const manaSymbols = extractManaSymbols(manaText);
-		
-		let colorKey = 'default';
-		if (manaSymbols.length === 1) colorKey = manaSymbols[0];
-		else if (manaSymbols.length > 1) colorKey = 'm';
-		
+		const colorKey = getStationColorKey() || 'default';
 		const colorSet = card.station.colorSettings[colorKey];
 		if (colorSet) {
 			const opacityOffset = colorSet.square2OpacityOffset || 0.2;
@@ -1007,13 +1146,7 @@ function updateSquareColorsFromMana() {
 	
 	if (mode1 !== 'auto' && mode2 !== 'auto') return;
 	
-	const manaText = card.text.mana.text || '';
-	const manaSymbols = extractManaSymbols(manaText);
-	
-	let colorKey = 'default';
-	if (manaSymbols.length === 1) colorKey = manaSymbols[0];
-	else if (manaSymbols.length > 1) colorKey = 'm';
-	
+	const colorKey = getStationColorKey() || 'default';
 	const colorSet = card.station.colorSettings[colorKey];
 	if (!colorSet) return;
 	
@@ -1129,6 +1262,7 @@ function resetStationSettings() {
 	const preservedBadgeValues = card.station?.badgeValues ? [...card.station.badgeValues] : ['', '', ''];
 	const preservedBorderlessOffset = card.station?.borderlessXOffset;
 	const preservedDisableFirstAbility = card.station?.disableFirstAbility;
+	const preservedFrameColor = card.station?.frameColor;
 	
 	// Clear existing watchers before reset
 	clearStationListeners();
@@ -1136,6 +1270,7 @@ function resetStationSettings() {
 	delete card.station;
 	initializeStationDefaults();
 	card.station.badgeValues = preservedBadgeValues;
+	card.station.frameColor = preservedFrameColor;
 	
 	// Restore disableFirstAbility
 	if (preservedDisableFirstAbility !== undefined) {
