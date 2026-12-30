@@ -335,7 +335,7 @@
 							</div>
 						</div>
 						<div class='readable-background padding margin-bottom'>
-							<h5 class='margin-bottom padding input-description'>Position/scale your art (X, Y, Scale, Rotation)<br>Art is now visually adjustable! Click and drag anywhere on the card to move your art around. Hold shift while doing so to scale, or control to rotate. With the mouse over the card, you can also scroll to scale, use the arrow keys to nudge the art (with shift: further), and Ctrl+Z to undo.</h5>
+							<h5 class='margin-bottom padding input-description'>Position/scale your art (X, Y, Scale, Rotation)<br>Art is now visually adjustable! Click and drag anywhere on the card to move your art around. Hold shift while doing so to scale, or control to rotate. With the mouse over the card, you can also scroll to scale (can be turned off below), use the arrow keys to nudge the art (with shift: further), and Ctrl+Z to undo.</h5>
 							<div class='input-grid margin-bottom'>
 								<input id='art-x' type='number' class='input' oninput='artEdited();' value=0 step='any' aria-label='Art X Position'>
 								<input id='art-y' type='number' class='input' oninput='artEdited();' value=0 step='any' aria-label='Art Y Position'>
@@ -367,6 +367,10 @@
 								<button class='input' onclick='startArtUndoStep(); fitArt(card.landscape ? "height" : "width");'>Fit Width</button>
 								<button class='input' onclick='startArtUndoStep(); fitArt(card.landscape ? "width" : "height");'>Fit Height</button>
 							</div>
+							<label class='checkbox-container input margin-bottom' title='When off, the mouse wheel scrolls the page as usual'>Scale art with the mouse wheel
+								<input id='art-wheel-zoom' type='checkbox' onchange='setArtWheelZoom();' checked>
+								<span class='checkmark'></span>
+							</label>
 							<div class='input-grid'>
 								<button class='input' onclick='undoArtEdit();'>Undo Art Change</button>
 								<label class='checkbox-container input' title='Do not auto-fit art when changing frames'>Preserve art position
@@ -788,7 +792,7 @@
 					<div id='creator-menu-import' class='hidden'>
 						<div class='readable-background margin-bottom padding'>
 							<h5 class='padding margin-bottom input-description'>Import a real card by name</h5>
-							<input id='import-name' class='input margin-bottom' type='text' onchange='importChanged();' placeholder='Enter Card Name'>
+							<input id='import-name' class='input margin-bottom' type='text' onchange='importChanged();' placeholder='Enter Card Name, or: Card Name [SET] {Number}'>
 							<label class='checkbox-container input margin-bottom'>Include all unique prints as options
 								<input id='importAllPrints' type='checkbox' onchange="importChanged();">
 								<span class='checkmark'></span>

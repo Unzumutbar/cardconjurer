@@ -1651,7 +1651,8 @@ function autoFrame() {
 	// ----------------------------------------------------------------
 	// For lands, we detect colors from rules text (mana abilities, basic land types)
 	if (card.text.type.text.toLowerCase().includes('land')) {
-		var rules = card.text.rules.text;
+		// (sagas have their rules text in chapters)
+		var rules = card.text.rules ? card.text.rules.text : [0, 1, 2, 3].map(i => card.text['ability' + i] ? card.text['ability' + i].text : '').join('\n');
 		
 		// Strip flavor text to avoid false positives
 		var flavorIndex = rules.indexOf('{flavor}');
@@ -1900,7 +1901,7 @@ function prideAddExtension(frames, margin) {
 // Borderless (Alt) layout: default type line width, and the one some Pride options use (in pixels)
 var prideAltTypeWidthDefault = 0.8292;
 function prideSetTypeWidth(typeWidth) {
-	if (!card.text.type || !['borderless', 'prideTokenBorderless', 'sagaPrideBorderless', 'genericShowcase', 'tokenBorderlessShort', 'tokenShowcaseShort'].includes(card.version)) {
+	if (!card.text.type || !['borderless', 'prideTokenBorderless', 'sagaPrideBorderless', 'genericShowcase', 'tokenBorderlessShort', 'tokenShowcaseShort', 'sagaBorderless', 'adventureBorderless', 'prepareBorderless'].includes(card.version)) {
 		return;
 	}
 	if (typeWidth) {
@@ -2513,8 +2514,11 @@ function showcasePlainLayers(style, colors, layers) {
 // ============================================================================
 // Borderless (Alt) and Borderless with the 1/8th inch margin and the Borderless Extension.
 // Tokens and emblems get the borderless token frame with the short text box.
+// With Borderless (Alt), Sagas, Adventures and creatures with a prepare spell get their own borderless layouts.
 var BORDERLESS_MARGIN_AUTO_FRAMES = ['BorderlessMargin', 'GenericShowcaseMargin'];
-var borderlessMarginVersions = {Borderless:'borderless', GenericShowcase:'genericShowcase', TokenBorderlessShort:'tokenBorderlessShort', TokenShowcaseShort:'tokenShowcaseShort'};
+var borderlessMarginVersions = {Borderless:'borderless', GenericShowcase:'genericShowcase', TokenBorderlessShort:'tokenBorderlessShort', TokenShowcaseShort:'tokenShowcaseShort', SagaBorderless:'sagaBorderless', AdventureBorderless:'adventureBorderless', PrepareBorderless:'prepareBorderless'};
+var borderlessSpecialPacks = {saga:'SagaBorderless', adventure:'AdventureBorderless', prepare:'PrepareBorderless'};
+var borderlessMarginBuildCount = 0;
 
 // Returns true when `frame` is one of these options and has been handled.
 function autoBorderlessMarginFrame(frame, colors) {
@@ -2526,12 +2530,106 @@ function autoBorderlessMarginFrame(frame, colors) {
 	var planeswalker = type.includes('Planeswalker');
 	var token = !planeswalker && /\b(token|emblem)\b/i.test(type);
 	var pack = token ? (alt ? 'TokenBorderlessShort' : 'TokenShowcaseShort') : (alt ? 'Borderless' : 'GenericShowcase');
-	autoBorderlessMarginBuild(colors, card.text.mana.text, type, alt, token, planeswalker, pack);
+	var special = alt && !token && !planeswalker ? getBorderlessSpecial(type) : null;
+	if (special) {
+		pack = borderlessSpecialPacks[special];
+	}
+	autoBorderlessMarginBuild(colors, card.text.mana.text, type, alt, token, planeswalker, pack, special);
 	return true;
 }
 
-async function autoBorderlessMarginBuild(colors, mana_cost, type_line, alt, token, planeswalker, pack) {
-	if (planeswalker) {
+// The imported face this card was made from (both faces of a card count), or null
+function getBorderlessImportedFace() {
+	if (autoFrameImport) {
+		return autoFrameImport;
+	}
+	var face = Array.isArray(scryfallCard) ? scryfallCard[parseInt(document.querySelector('#import-index').value) || 0] : null;
+	var plain = text => (text || '').replace(/\{[^}]*\}/g, '').replace(/[‘’]/g, "'").trim().toLowerCase();
+	var title = plain(card.text.title ? card.text.title.text : '');
+	return face && title && [face, getOtherFace(face)].some(item => item && plain(item.name) == title) ? face : null;
+}
+
+// Which special layout the card needs: 'saga', 'adventure', 'prepare' or null
+function getBorderlessSpecial(type_line) {
+	// saga creatures have a P/T box and rules text, so they keep the normal frame
+	if (/\bsaga\b/i.test(type_line) && !/\bcreature\b/i.test(type_line)) {
+		return 'saga';
+	}
+	var face = getBorderlessImportedFace();
+	if (face) {
+		// Omens have the same layout in the card data, but their own frame
+		var omen = [face, getOtherFace(face)].some(item => item && /\bomen\b/i.test(item.type_line));
+		return ['adventure', 'prepare'].includes(face.layout) && !omen ? face.layout : null;
+	}
+	// not imported: keep the kind of frame that was loaded by hand
+	var manual = card.version.match(/^(adventure|prepare)/);
+	return manual ? manual[1] : null;
+}
+
+// Fills in the adventure or prepare spell after switching from a layout that has no text boxes for it
+function borderlessSpellText(face, imported) {
+	if (!face || !imported && ['title2', 'type2', 'rules2', 'mana2'].some(key => card.text[key].text)) {
+		return;
+	}
+	var faces = parseMultiFacedCards(face);
+	if (faces) {
+		var spell = faces.back;
+		card.text.title2.text = curlyQuotes(spell.name);
+		card.text.type2.text = spell.type;
+		card.text.mana2.text = spell.mana;
+		card.text.rules2.text = curlyQuotes(spell.rules).replace(/\([^)]+\)/g, '{i}$&{/i}') + (spell.flavor ? '{flavor}' + curlyQuotes(spell.flavor.replace('\n', '{lns}')) : '');
+	}
+}
+
+// The frame layers of the special layouts, top layer first. Everything but the title bars and
+// pinlines is the same for all colors.
+function borderlessSpecialLayers(special, colors, mana_cost, type_line, mana2Text) {
+	var properties = cardFrameProperties(colors, mana_cost, type_line, '', 'Borderless');
+	var folder = '/img/frames/' + special + '/borderless/';
+	var letterOf = color => color[0].toUpperCase(); // without the land indicator
+	var layer = (color, masks) => ({name:showcaseColorNames[color] + ' Frame', src:folder + color.toLowerCase() + '.png', masks:masks});
+	var cutout = (name, mask) => ({name:name, src:'/img/black.png', masks:[mask], erase:true});
+	var pinline = {src:special == 'saga' ? '/img/frames/saga/prideBorderless/maskPinline.png' : folder + 'maskPinline.png', name:'Pinline'};
+	var base = letterOf(properties.typeTitle);
+	var layers = [];
+	if (special != 'saga') {
+		// the title bars of the spell have the colors of its own mana cost
+		var spellColors = ['W', 'U', 'B', 'R', 'G'].filter(color => mana2Text.toUpperCase().includes(color));
+		var spell = spellColors.length == 1 ? spellColors[0] : (spellColors.length == 2 && mana2Text.includes('/') ? 'L' : (spellColors.length > 1 ? 'M' : (mana2Text ? 'C' : base)));
+		if (special == 'prepare') {
+			var spellPinline = {src:folder + 'maskSpellPinline.png', name:'Prepare Spell Pinline'};
+			if (spellColors.length == 2) {
+				layers.push(layer(spellColors[1], [spellPinline, {src:'/img/frames/prepare/regular/prepareRight.png', name:'Prepare Spell (Right Half)'}]));
+			}
+			layers.push(layer(spellColors.length == 2 ? spellColors[0] : spell, [spellPinline]));
+		}
+		if (spell != base) {
+			// the bars are translucent: clear the ones of the frame below first
+			var bars = special == 'prepare' ? {src:folder + 'maskSpellTitle.png', name:'Prepare Spell Title/Type'} : {src:folder + 'maskAdventure.png', name:'Adventure Title/Type'};
+			layers.push(layer(spell, [bars]));
+			layers.push(cutout('Spell Title Cutout', bars));
+		}
+	}
+	if (properties.pinlineRight) {
+		layers.push(layer(letterOf(properties.pinlineRight), [pinline, {src:'/img/frames/maskRightHalf.png', name:'Right Half'}]));
+	}
+	if (letterOf(properties.pinline) != base) {
+		layers.push(layer(letterOf(properties.pinline), [pinline]));
+	}
+	layers.push(layer(base, []));
+	return layers;
+}
+
+async function autoBorderlessMarginBuild(colors, mana_cost, type_line, alt, token, planeswalker, pack, special) {
+	var build = ++ borderlessMarginBuildCount;
+	var selectedFrameOption = document.querySelector('#autoFrame').value;
+	var importedFace = autoFrameImport;
+	var spellFace = special == 'adventure' || special == 'prepare' ? getBorderlessImportedFace() : null;
+	var previousText = card.text;
+	var previousVersion = card.version;
+	var previousRules = card.text.rules ? card.text.rules.text : '';
+	var fromSpecial = Object.values(borderlessSpecialPacks).some(item => borderlessMarginVersions[item] == previousVersion);
+	if (planeswalker && !fromSpecial) {
 		// planeswalkers keep their own layout; only the frame pack is loaded
 		if (autoFramePack != pack) {
 			await loadPrideFrameVersion(pack, false);
@@ -2539,7 +2637,29 @@ async function autoBorderlessMarginBuild(colors, mana_cost, type_line, alt, toke
 	} else if (card.version != borderlessMarginVersions[pack] || autoFramePack != pack) {
 		await loadPrideFrameVersion(pack);
 	}
+	if (card.version != previousVersion) {
+		if (special == 'saga') {
+			prideSagaFromRules(previousRules, importedFace);
+		} else if (spellFace) {
+			if (importedFace && scryfallCard.indexOf(getOtherFace(importedFace)) < scryfallCard.indexOf(importedFace)) {
+				// the spell was chosen: now that there are text boxes for both, import it again
+				changeCardIndex();
+				return;
+			}
+			borderlessSpellText(spellFace, importedFace);
+		}
+		// to or from a saga, the text boxes are different ones
+		if ((special == 'saga' || previousVersion.includes('saga')) && await prideImportAgain(importedFace, previousText)) {
+			return;
+		}
+	}
 	await prideEnableMargin();
+	if (build != borderlessMarginBuildCount || document.querySelector('#autoFrame').value != selectedFrameOption) {
+		return; // a newer update has taken over
+	}
+	if (special == 'saga') {
+		sagaEdited(); // the margin resized the canvas the chapters are drawn on
+	}
 	if (!planeswalker) {
 		prideSetTypeWidth(1425); // type line width in pixels
 	}
@@ -2547,6 +2667,10 @@ async function autoBorderlessMarginBuild(colors, mana_cost, type_line, alt, toke
 	var power = card.text.pt ? card.text.pt.text : '';
 	var mana2Text = card.text.mana2 ? card.text.mana2.text : '';
 	var newFrames = buildAutoFrames('Borderless', colors, mana_cost, type_line, power, mana2Text);
+	if (special) {
+		// the crown and the P/T box stay the same
+		newFrames = newFrames.filter(item => /Crown|Power\/Toughness/.test(item.name)).concat(borderlessSpecialLayers(special, colors, mana_cost, type_line, mana2Text));
+	}
 	var tokenMasks = '/img/frames/m15/borderless/token/';
 	newFrames.forEach(item => {
 		var frameMatch = item.src.match(/\/m15\/borderless\/m15GenericShowcaseFrame(\w+)\.png$/);

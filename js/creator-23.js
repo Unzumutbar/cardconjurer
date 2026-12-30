@@ -562,6 +562,10 @@ function drawFrames() {
 		frameContext.globalAlpha = 1;
 		frameContext.drawImage(prePTCanvas, 0, 0, frameCanvas.width, frameCanvas.height);
 	}
+	//rules text flows around the P/T box, so it must be written again when that box changes
+	if (card.text && JSON.stringify(getPTFrameAreas()) != writtenPTFrameAreas) {
+		drawTextBuffer();
+	}
 	drawCard();
 }
 function loadFramePacks(framePackOptions = []) {
@@ -1254,6 +1258,7 @@ async function drawText() {
 	textContext.clearRect(0, 0, textCanvas.width, textCanvas.height);
 	prePTContext.clearRect(0, 0, prePTCanvas.width, prePTCanvas.height);
 	drawTextBetweenFrames = false;
+	writtenPTFrameAreas = JSON.stringify(getPTFrameAreas());
 	for (var textObject of Object.entries(card.text)) {
 		await writeText(textObject[1], textContext);
 		continue;
@@ -1266,6 +1271,105 @@ async function drawText() {
 	} else {
 		drawCard();
 	}
+}
+//P/T BOX AVOIDANCE
+//Rules text only has to stay clear of the P/T box where the two actually meet, so writeText() narrows just those lines.
+var writtenPTFrameAreas = '[]';
+const visibleImageAreas = new Map();
+//The part of an image that isn't (nearly) transparent, as fractions of its size. Null if there is none.
+function getVisibleImageArea(image) {
+	if (!image || !image.complete || !image.naturalWidth) {
+		return null;
+	}
+	if (!visibleImageAreas.has(image.src)) {
+		var area = {left:0, top:0, right:1, bottom:1};
+		try {
+			const scale = Math.min(1, 1000 / Math.max(image.naturalWidth, image.naturalHeight));
+			const canvas = document.createElement('canvas');
+			canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+			canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+			const context = canvas.getContext('2d');
+			context.drawImage(image, 0, 0, canvas.width, canvas.height);
+			const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+			var left = canvas.width, top = canvas.height, right = 0, bottom = 0;
+			for (var y = 0; y < canvas.height; y ++) {
+				for (var x = 0; x < canvas.width; x ++) {
+					if (pixels[(y * canvas.width + x) * 4 + 3] > 127) {
+						left = Math.min(left, x);
+						right = Math.max(right, x + 1);
+						top = Math.min(top, y);
+						bottom = Math.max(bottom, y + 1);
+					}
+				}
+			}
+			area = right > left ? {left:left / canvas.width, top:top / canvas.height, right:right / canvas.width, bottom:bottom / canvas.height} : null;
+		} catch (error) {
+			//pixels can't be read (image from another site): use the whole image
+		}
+		visibleImageAreas.set(image.src, area);
+	}
+	return visibleImageAreas.get(image.src);
+}
+//Where the card's P/T frames are, in card fractions
+function getPTFrameAreas() {
+	var areas = [];
+	(card.frames || []).forEach(frame => {
+		if (!(frame.name || '').toLowerCase().includes('power/toughness') || frame.erase || frame.opacity == 0) {
+			return;
+		}
+		const visible = getVisibleImageArea(frame.image);
+		if (visible) {
+			const bounds = frame.bounds || {};
+			const width = bounds.width || 1;
+			const height = bounds.height || 1;
+			areas.push({
+				left: (bounds.x || 0) + visible.left * width,
+				right: (bounds.x || 0) + visible.right * width,
+				top: (bounds.y || 0) + visible.top * height,
+				bottom: (bounds.y || 0) + visible.bottom * height
+			});
+		}
+	});
+	return areas;
+}
+function isPTText(textObject) {
+	return /power\/toughness|\bpt\b/i.test(textObject.name || '');
+}
+//Areas the given textbox has to flow around, in pixels relative to the textbox. Only those in its bottom right corner count.
+function getTextObstacles(textObject) {
+	if (textObject.oneLine || textObject.manaCost || textObject.vertical || textObject.rotation || textObject.arcRadius || isPTText(textObject)) {
+		return [];
+	}
+	var areas = getPTFrameAreas();
+	const hasPTFrame = areas.length > 0;
+	//P/T without a box of its own: printed on the frame, or the small P/T of a card's other side
+	Object.values(card.text || {}).forEach(item => {
+		const text = (item.text || '').replace(/{[^}]*}/g, '').trim();
+		if (!text || !item.oneLine || !isPTText(item) || (hasPTFrame && /power\/toughness/i.test(item.name))) {
+			return;
+		}
+		textContext.save();
+		textContext.font = (item.fontStyle || '') + scaleHeight(item.size || 0.038) + 'px ' + (item.font || 'mplantin');
+		const width = Math.min(textContext.measureText(text).width / card.width, item.width || 1);
+		textContext.restore();
+		const space = (item.width || 1) - width;
+		const left = (item.x || 0) + (item.align == 'right' ? space : item.align == 'center' ? space / 2 : 0);
+		const center = (item.y || 0) + (item.height || 1) / 2;
+		const halfHeight = (item.size || 0.038) / 2;
+		areas.push({left:left, right:left + width, top:center - halfHeight, bottom:center + halfHeight});
+	});
+	const boxX = textObject.x || 0;
+	const boxY = textObject.y || 0;
+	const boxWidth = textObject.width || 1;
+	const boxHeight = textObject.height || 1;
+	return areas.filter(area => {
+		return area.left > boxX + boxWidth / 2 && area.left < boxX + boxWidth
+			&& (area.top + area.bottom) / 2 > boxY + boxHeight / 2 && area.top < boxY + boxHeight;
+	}).map(area => ({
+		left: scaleWidth(area.left - boxX),
+		top: scaleHeight(area.top - boxY),
+		bottom: scaleHeight(area.bottom - boxY)
+	}));
 }
 var justifyWidth = 90;
 let manaSymbolsToRender = [];
@@ -1547,6 +1651,9 @@ function writeText(textObject, targetContext) {
 	splitText.push('');
 	//Manages the redraw loop
 	var drawingText = true;
+	//Each size is first tried with full lines. Only if those run into the P/T box, it's tried again with the lines next to the box narrowed.
+	const obstacles = targetContext == textContext ? getTextObstacles(textObject) : [];
+	var narrowLines = false;
 	//Repeatedly tries to draw the text at smaller and smaller sizes until it fits
 	outerloop: while (drawingText) {
 		//Rest of the text info loaded that may have been changed by a previous attempt at drawing the text
@@ -1660,6 +1767,8 @@ function writeText(textObject, targetContext) {
 		var ptShift = [0, 0];
 		var permaShift = [0, 0];
 		var fillJustify = false;
+		var writtenLines = [];
+		var lineRight = 0; //where the visible part of the current line ends
 		//Finish prepping canvases
 		paragraphContext.clearRect(0, 0, paragraphCanvas.width, paragraphCanvas.height);
 		lineContext.clearRect(0, 0, lineCanvas.width, lineCanvas.height);
@@ -1689,6 +1798,59 @@ function writeText(textObject, targetContext) {
 		//Begin looping through words/codes
 		innerloop: for (word of splitText) {
 			var wordToWrite = word;
+			//How far the current line may reach
+			function getLineLimit() {
+				var limit = textWidth;
+				if (narrowLines) {
+					obstacles.forEach(obstacle => {
+						if (currentY + textSize * 0.95 > obstacle.top && currentY < obstacle.bottom) {
+							limit = Math.min(limit, obstacle.left - textSize * 0.2);
+						}
+					});
+				}
+				return limit;
+			}
+			//Moves the finished line to the paragraph and starts the next one
+			function finishLine() {
+				var horizontalAdjust = 0
+				if (textAlign == 'center') {
+					horizontalAdjust = (textWidth - currentX) / 2;
+				} else if (textAlign == 'right') {
+					horizontalAdjust = textWidth - currentX;
+				}
+				//next to the P/T box, only move the line as far as there is room
+				horizontalAdjust = Math.min(horizontalAdjust, Math.max(0, getLineLimit() - currentX));
+				writtenLines.push({top:currentY, bottom:currentY + textSize * 0.95, right:lineRight > 0 ? horizontalAdjust + lineRight : 0, gap:textSize * 0.2});
+				lineRight = 0;
+				if (currentX > widestLineWidth) {
+					widestLineWidth = currentX;
+				}
+				if (manaSymbolsToRender.length > 0) {
+					renderManaSymbols();
+				}
+				paragraphContext.drawImage(lineCanvas, horizontalAdjust, currentY);
+				lineY = 0;
+				lineContext.clearRect(0, 0, lineCanvas.width, lineCanvas.height);
+				// boxes for 'roll a d20' cards
+				if (savedRollYPosition != null && (newLineSpacing != 0 || !(newLine && !textOneLine))) {
+					if (savedRollYPosition != -1) {
+						paragraphContext.globalCompositeOperation = 'destination-over';
+						paragraphContext.globalAlpha = 0.25;
+						paragraphContext.fillStyle = savedRollColor;
+						paragraphContext.fillRect(canvasMargin - textSize * 0.1, savedRollYPosition + canvasMargin - textSize * 0.28, paragraphCanvas.width - 2 * canvasMargin + textSize * 0.2, currentY - savedRollYPosition + textSize * 1.3);
+						paragraphContext.globalCompositeOperation = 'source-over';
+						paragraphContext.globalAlpha = 1;
+						savedRollYPosition = -1;
+					} else {
+						savedRollYPosition = null;
+					}
+				}
+				//reset
+				currentX = startingCurrentX;
+				currentY += textSize + newLineSpacing;
+				newLineSpacing = (textObject.lineSpacing || 0) * textSize;
+				newLine = false;
+			}
 			if (wordToWrite.includes('{') && wordToWrite.includes('}') || textManaCost || savedFont) {
 				var possibleCode = wordToWrite.toLowerCase().replace('{', '').replace('}', '');
 				wordToWrite = null;
@@ -1715,7 +1877,10 @@ function writeText(textObject, targetContext) {
 						newLineSpacing = textSize * -0.23;
 						textSize -= scaleHeight(0.0086);
 					}
-					lineContext.drawImage(getManaSymbol(barImageName).image, canvasMargin + (textWidth - barWidth) / 2, canvasMargin + barDistance * textSize, barWidth, barHeight);
+					var barLimit = getLineLimit();
+					barWidth = Math.min(barWidth, barLimit * 0.96);
+					lineRight = (barLimit + barWidth) / 2;
+					lineContext.drawImage(getManaSymbol(barImageName).image, canvasMargin + (barLimit - barWidth) / 2, canvasMargin + barDistance * textSize, barWidth, barHeight);
 				} else if (possibleCode == 'i') {
 					if (textFont == 'gilllsans' || textFont == 'neosans') {
 						textFontExtension = 'italic';
@@ -1761,11 +1926,12 @@ function writeText(textObject, targetContext) {
 					var rubyState = {currentX:currentX, currentY:currentY, lineY:lineY, widestLineWidth:widestLineWidth, newLineSpacing:newLineSpacing};
 					drawRubyText(word, textObject, lineContext, paragraphContext, lineCanvas, rubyGlobalAnnSize, rubyState, {
 						textSize:textSize, textFontStyle:textFontStyle, textFont:textFont, textFontExtension:textFontExtension,
-						textFontHeightRatio:textFontHeightRatio, textAlign:textAlign, textWidth:textWidth, textArcRadius:textArcRadius,
+						textFontHeightRatio:textFontHeightRatio, textAlign:textAlign, textWidth:getLineLimit(), textArcRadius:textArcRadius,
 						textOneLine:textOneLine, textOutlineWidth:textOutlineWidth, canvasMargin:canvasMargin, startingCurrentX:startingCurrentX
 					});
 					currentX = rubyState.currentX; currentY = rubyState.currentY; lineY = rubyState.lineY;
 					widestLineWidth = rubyState.widestLineWidth; newLineSpacing = rubyState.newLineSpacing;
+					lineRight = currentX;
 					wordToWrite = null;
 				} else if (possibleCode.includes('conditionalcolor')) {
 				    const codeParams = possibleCode.split(":");
@@ -1986,6 +2152,12 @@ function writeText(textObject, targetContext) {
 					var manaSymbolSpacing = textSize * 0.04 + textManaSpacing;
 					var manaSymbolWidth = manaSymbol.width * textSize * 0.78;
 					var manaSymbolHeight = manaSymbol.height * textSize * 0.78;
+					//symbols may reach over the end of a line, but not into the P/T box
+					var symbolLimit = getLineLimit();
+					if (symbolLimit < textWidth && !textObject.manaPlacement && !textObject.manaLayout && currentX > startingCurrentX && currentX + manaSymbolWidth + manaSymbolSpacing * 2 > symbolLimit) {
+						newLine = true;
+						finishLine();
+					}
 					var manaSymbolX = currentX + canvasMargin + manaSymbolSpacing;
 					var manaSymbolY = canvasMargin + textSize * 0.34 - manaSymbolHeight / 2;
 					if (textObject.manaPlacement) {
@@ -2043,6 +2215,7 @@ function writeText(textObject, targetContext) {
 						shadowBlur: textShadowBlur
 					});
 					currentX += manaSymbolWidth + manaSymbolSpacing * 2;
+					lineRight = currentX;
 
 					manaSymbolColor = origManaSymbolColor;
 				} else {
@@ -2207,7 +2380,7 @@ function writeText(textObject, targetContext) {
 			}
 
 			//if the word goes past the max line width, go to the next line
-			if (wordToWrite && lineContext.measureText(wordToWrite).width + currentX >= textWidth && textArcRadius == 0) {
+			if (wordToWrite && lineContext.measureText(wordToWrite).width + currentX >= getLineLimit() && textArcRadius == 0) {
 				if (textOneLine && startingTextSize > 1) {
 					//doesn't fit... try again at a smaller text size?
 					startingTextSize -= 1;
@@ -2217,40 +2390,7 @@ function writeText(textObject, targetContext) {
 			}
 			//if we need a new line, go to the next line
 			if ((newLine && !textOneLine) || splitText.indexOf(word) == splitText.length - 1) {
-				var horizontalAdjust = 0
-				if (textAlign == 'center') {
-					horizontalAdjust = (textWidth - currentX) / 2;
-				} else if (textAlign == 'right') {
-					horizontalAdjust = textWidth - currentX;
-				}
-				if (currentX > widestLineWidth) {
-					widestLineWidth = currentX;
-				}
-				if (manaSymbolsToRender.length > 0) {
-					renderManaSymbols();
-				}
-				paragraphContext.drawImage(lineCanvas, horizontalAdjust, currentY);
-				lineY = 0;
-				lineContext.clearRect(0, 0, lineCanvas.width, lineCanvas.height);
-				// boxes for 'roll a d20' cards
-				if (savedRollYPosition != null && (newLineSpacing != 0 || !(newLine && !textOneLine))) {
-					if (savedRollYPosition != -1) {
-						paragraphContext.globalCompositeOperation = 'destination-over';
-						paragraphContext.globalAlpha = 0.25;
-						paragraphContext.fillStyle = savedRollColor;
-						paragraphContext.fillRect(canvasMargin - textSize * 0.1, savedRollYPosition + canvasMargin - textSize * 0.28, paragraphCanvas.width - 2 * canvasMargin + textSize * 0.2, currentY - savedRollYPosition + textSize * 1.3);
-						paragraphContext.globalCompositeOperation = 'source-over';
-						paragraphContext.globalAlpha = 1;
-						savedRollYPosition = -1;
-					} else {
-						savedRollYPosition = null;
-					}
-				}
-				//reset
-				currentX = startingCurrentX;
-				currentY += textSize + newLineSpacing;
-				newLineSpacing = (textObject.lineSpacing || 0) * textSize;
-				newLine = false;
+				finishLine();
 			}
 			//if there's a word to write, it's not a space on a new line, and it's allowed to write words, then we write the word
 			if (wordToWrite && (currentX != startingCurrentX || wordToWrite != ' ') && !textManaCost) {
@@ -2294,10 +2434,14 @@ function writeText(textObject, targetContext) {
 				} else {
 					currentX += lineContext.measureText(wordToWrite).width;
 				}
+				if (wordToWrite != ' ') {
+					lineRight = currentX;
+				}
 			}
 			if (currentY > textHeight && textBounded && !textOneLine && startingTextSize > 1 && textArcRadius == 0) {
 				//doesn't fit... try again at a smaller text size?
 				startingTextSize -= 1;
+				narrowLines = false;
 				continue outerloop;
 			}
 			if (splitText.indexOf(word) == splitText.length - 1) {
@@ -2319,6 +2463,18 @@ function writeText(textObject, targetContext) {
 						finalHorizontalAdjust = - horizontalAdjustUnit;
 					}
 				}
+				//keep clear of the P/T box: move the text up if there's room for that, otherwise narrow the lines next to the box
+				var highestAdjust = verticalAdjust;
+				writtenLines.forEach(line => obstacles.forEach(obstacle => {
+					if (line.right + finalHorizontalAdjust > obstacle.left - line.gap && line.top < obstacle.bottom) {
+						highestAdjust = Math.min(highestAdjust, obstacle.top - line.bottom);
+					}
+				}));
+				if (highestAdjust < 0 && !narrowLines) {
+					narrowLines = true;
+					continue outerloop;
+				}
+				verticalAdjust = Math.min(verticalAdjust, Math.max(0, highestAdjust));
 				var trueTargetContext = targetContext;
 				if (drawToPrePTCanvas) {
 					trueTargetContext = prePTContext;
@@ -2617,11 +2773,12 @@ function artFromScryfall(scryfallResponse) {
 		}
 	});
 
-	if (document.querySelector('#importAllPrints').checked) {
-		// If importing unique prints, the art should change to match the unique print selected.
+	var importedPrint = Array.isArray(scryfallCard) ? scryfallCard[document.querySelector('#import-index').value] : null;
+	if (importedPrint && importedPrint.illustration_id) {
+		// The art should match the print that was imported.
 
 		// First we find the illustration ID of the imported print
-		var illustrationID = scryfallCard[document.querySelector('#import-index').value].illustration_id;
+		var illustrationID = importedPrint.illustration_id;
 
 		// Find all unique arts for that card
 		var artIllustrations = scryfallArt.map(card => card.illustration_id);
@@ -2988,7 +3145,7 @@ function canAdjustArt() {
 	return !artBrushActive && isArtReady() && !document.querySelector('#creator-menu-art').classList.contains('hidden') && !document.querySelector('#drag-target-setSymbol').checked;
 }
 function artWheelZoom(e) {
-	if (!canAdjustArt() || e.ctrlKey || e.metaKey) {return;}
+	if (!canAdjustArt() || e.ctrlKey || e.metaKey || !document.querySelector('#art-wheel-zoom').checked) {return;}
 	e.preventDefault();
 	const queued = artWheel != null;
 	const lines = e.deltaMode == 1 ? 33 : 1; //some browsers scroll in lines instead of pixels
@@ -3875,6 +4032,9 @@ function setAutofit() {
 function setPreserveArtPosition() {
 	localStorage.setItem('preserveArtPosition', document.querySelector('#art-preserve-position').checked);
 }
+function setArtWheelZoom() {
+	localStorage.setItem('artWheelZoom', document.querySelector('#art-wheel-zoom').checked);
+}
 function removeDefaultCollector() {
 	defaultCollector = {}; //{number: year, rarity:'P', setCode:'MTG', lang:'EN', starDot:false};
 	localStorage.removeItem('defaultCollector'); //localStorage.setItem('defaultCollector', JSON.stringify(defaultCollector));
@@ -4227,7 +4387,7 @@ async function bulkDownloadZip() {
     console.log('Bulk download process finished. User state restored.');
 }
 //IMPORT/SAVE TAB
-function importCard(cardObject) {
+function importCard(cardObject, selectedIndex = 0) {
 	console.log('Import card called with:', cardObject); // Log initial import data
 	scryfallCard = cardObject;
 	const importIndex = document.querySelector('#import-index');
@@ -4254,6 +4414,9 @@ function importCard(cardObject) {
 		}
 		optionIndex ++;
 	});
+	if (selectedIndex > 0) {
+		importIndex.value = selectedIndex;
+	}
 	changeCardIndex();
 }
 
@@ -4712,6 +4875,13 @@ function parseStationCard(oracleText) {
 var pendingImportFace = null;
 function changeCardIndex() {
 	let cardToImport = scryfallCard[document.querySelector('#import-index').value];
+	// On frames with text boxes for both, the spell always belongs in the second ones, also when it's the one that was chosen
+	if (['adventure', 'omen', 'prepare'].includes(cardToImport.layout) && card.text?.title2 && /adventure|omen|prepare/i.test(card.version)) {
+		const otherFace = getOtherFace(cardToImport);
+		if (otherFace && scryfallCard.indexOf(otherFace) < scryfallCard.indexOf(cardToImport)) {
+			cardToImport = otherFace;
+		}
+	}
 	pendingImportFace = cardToImport;
 	// Add debug logging for card Layout detection
 	console.log('Card layout:', cardToImport.layout);
@@ -4742,6 +4912,8 @@ function changeCardIndex() {
 		Object.keys(card.text).forEach(key => {
 			card.text[key].text = '';
 		});
+		// Also forget the spell of a previous adventure or prepare card, or it would return with the next frame that has room for it
+		['title2', 'type2', 'rules2', 'mana2'].forEach(key => savedTextContents[key] = '');
 		
 		// Restore descriptive texts
 		Object.keys(savedDescriptiveTexts).forEach(field => {
@@ -5412,7 +5584,7 @@ async function loadAvailableCards() {
 }
 function importChanged() {
 	var unique = document.querySelector('#importAllPrints').checked ? 'prints' : '';
-	fetchScryfallData(document.querySelector("#import-name").value, importCard, unique);
+	importCardByText(document.querySelector("#import-name").value, unique);
 }
 async function saveCard(saveFromFile) {
 	var cardKeys = await cardStorage.keys();
@@ -5777,6 +5949,7 @@ function processScryfallCard(card, responseCards) {
 			face.rarity = card.rarity;
 			face.collector_number = card.collector_number;
 			face.lang = card.lang;
+			face.illustration_id = face.illustration_id || card.illustration_id;
       face.layout = card.layout; // Add layout from parent card
       face.frame_effects = face.frame_effects || card.frame_effects; // e.g. sunmoondfc, for the transform icons
 			if (card.lang != 'en' || face.printed_name) {
@@ -5847,8 +6020,100 @@ function fetchScryfallCardByCodeNumber(code, number, callback = console.log) {
 	}
 }
 
+//Reads a file name such as "War Room [CMR] {361} (Milivoj Ceran).png", or a deck list line such as "1 War Room (CMR) 361".
+//Any other text is a card name.
+function parseCardText(text) {
+	text = text.trim();
+	const withoutExtension = text.replace(/\.(png|jpe?g|webp|avif|bmp|gif|svg|tiff?|psd)$/i, '').trim();
+	const isFile = withoutExtension != text;
+	const deckLine = withoutExtension.match(/^(?:\d{1,3}x?\s+)?(.+?)\s+\((\w{2,6})\)\s+([\w★†-]*\d[\w★†-]*)(?:\s|$)/i);
+	if (deckLine) {
+		return {name:deckLine[1], set:deckLine[2].toLowerCase(), number:deckLine[3].replace(/^0+(?=\d)/, '')};
+	}
+	const set = withoutExtension.match(/\[(\w{2,6})\]/);
+	const number = withoutExtension.match(/\{#?([^{}\s]+)\}/);
+	var name = withoutExtension;
+	if (set || number) {
+		name = name.replace(/\s*[\[{].*$/, '');
+	}
+	if (set || number || isFile) {
+		//the artist; a name that has parentheses itself is still found by its beginning
+		name = name.replace(/\s*\([^)]*\)\s*$/, '');
+	}
+	return {name:name.trim() || (set && number ? '' : text), set:set ? set[1].toLowerCase() : '', number:number ? number[1].replace(/^0+(?=\d)/, '') : ''};
+}
+//File names can't have all characters, so only letters and digits are compared
+function simplifyCardName(name) {
+	return (name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/æ/gi, 'ae').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+}
+//Imports the exact printing if the text has a set code and collector number, otherwise searches for the name
+var importTextCount = 0;
+async function importCardByText(text, unique = '') {
+	const request = ++ importTextCount;
+	const {name, set, number} = parseCardText(text);
+	const importLatest = (cards, index) => {
+		if (request == importTextCount) {
+			importCard(cards, index);
+		}
+	};
+	if (!set || !number) {
+		fetchScryfallData(name, importLatest, unique, set ? '%20set%3D' + set : '');
+		return;
+	}
+	const printing = set.toUpperCase() + ' #' + number;
+	const language = document.querySelector('#import-language').value;
+	const url = 'https://api.scryfall.com/cards/' + encodeURIComponent(set) + '/' + encodeURIComponent(number);
+	var card = null;
+	try {
+		var response = await fetch(url + '/' + language);
+		if (response.status == 404 && language != 'en') {
+			response = await fetch(url);
+			if (response.ok && request == importTextCount) {
+				notify(printing + ' is not available in the selected language.', 5);
+			}
+		}
+		card = response.ok ? await response.json() : null;
+	} catch (error) {
+		console.log('Scryfall API search failed.', error);
+	}
+	if (request != importTextCount) {
+		return; //something else was entered in the meantime
+	}
+	//a wrong number would give a different card: then the name counts
+	const wanted = simplifyCardName(name);
+	const names = card ? [card.name, card.printed_name, card.flavor_name].concat((card.card_faces || []).flatMap(face => [face.name, face.printed_name, face.flavor_name])).filter(Boolean) : [];
+	if (!card || !names.some(item => simplifyCardName(item).startsWith(wanted))) {
+		notify((card ? printing + ' is "' + card.name + '", not "' + name + '".' : 'No card found for ' + printing + '.') + (name ? ' Searching by name instead.' : ''), 5);
+		if (name) {
+			fetchScryfallData(name, importLatest, unique);
+		}
+		return;
+	}
+	const searchName = card.card_faces ? card.card_faces[0].name : card.name;
+	//the name can be the one of the back side
+	const faceIndex = Math.max(0, (card.card_faces || []).findIndex(face => [face.name, face.printed_name, face.flavor_name].some(item => item && simplifyCardName(item) == wanted)));
+	const cards = [];
+	processScryfallCard(card, cards);
+	if (!unique) {
+		importLatest(cards, faceIndex);
+		if (card.lang != language) {
+			artFromScryfall([cards[faceIndex]]); //the search for its art only finds cards in the selected language
+		}
+		return;
+	}
+	//all printings are wanted as options: list them, with this one selected
+	fetchScryfallData(searchName, prints => {
+		const index = prints.findIndex(item => item.set == card.set && item.collector_number == card.collector_number);
+		if (index >= 0) {
+			importLatest(prints, index + faceIndex);
+		} else {
+			importLatest([...cards, ...prints], faceIndex);
+		}
+	}, unique);
+}
+
 //SCRYFALL STUFF MAY BE CHANGED IN THE FUTURE
-function fetchScryfallData(cardName, callback = console.log, unique = '') {
+function fetchScryfallData(cardName, callback = console.log, unique = '', filter = '') {
 	var xhttp = new XMLHttpRequest();
 	xhttp.onreadystatechange = function() {
 		if (this.readyState == 4 && this.status == 200) {
@@ -5868,7 +6133,7 @@ function fetchScryfallData(cardName, callback = console.log, unique = '') {
 	if (unique) {
 		uniqueArt = '&unique=' + unique;
 	}
-	var url = `https://api.scryfall.com/cards/search?order=released&include_extras=true${uniqueArt}&q=name%3D${cardName.replace(/ /g, '_')}%20${cardLanguage}`;
+	var url = `https://api.scryfall.com/cards/search?order=released&include_extras=true${uniqueArt}&q=name%3D${cardName.replace(/ /g, '_')}%20${cardLanguage}${filter}`;
 	xhttp.open('GET', url, true);
 	try {
 		xhttp.send();
@@ -5964,8 +6229,10 @@ document.querySelector('#autoframe-always-nyx').checked = localStorage.getItem('
 if (!localStorage.getItem('autoFit')) {
 	localStorage.setItem('autoFit', 'true');
 } else {
-	document.querySelector('#art-update-autofit').checked = localStorage.getItem('autoFit');
+	document.querySelector('#art-update-autofit').checked = localStorage.getItem('autoFit') == 'true';
 }
+document.querySelector('#art-preserve-position').checked = localStorage.getItem('preserveArtPosition') == 'true';
+document.querySelector('#art-wheel-zoom').checked = localStorage.getItem('artWheelZoom') != 'false';
 
 // lock set symbol code (user defaults)
 if (!localStorage.getItem('lockSetSymbolCode')) {
