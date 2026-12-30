@@ -247,9 +247,11 @@ html {
 body {
     width: 100vw;
     overflow-x: hidden;
+    overflow-x: clip; /*unlike hidden, this allows sticky elements*/
 }
 header, footer, .main-content {
 	overflow-x: hidden;
+	overflow-x: clip;
 }
 header, footer {
 	backdrop-filter: var(--darkened-backdrop-filter);
@@ -983,6 +985,21 @@ textarea.input {
 }
 .download:hover {
 	text-decoration: underline;
+}
+.download-footer {
+	position: sticky;
+	bottom: 0;
+	z-index: 4;
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	background: #1c1c1cf2;
+}
+.download-footer > h3, #batch-bar {
+	grid-column: 1 / -1;
+}
+#batch-bar button:disabled {
+	opacity: 0.5;
+	cursor: default;
 }
 /*supporters*/
 .supporters {

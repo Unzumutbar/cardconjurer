@@ -328,6 +328,27 @@ function getCardName() {
 	}
 	return imageName.replace(/\{[^}]+\}/g, '');
 }
+//The name for downloaded images. Optionally the one the import understands, such as "Orzhov Advokist [C16] {3} (Jason A. Engle)"
+function getDownloadName(usePattern = document.querySelector('#downloadPrintName').checked) {
+	if (!usePattern) {return getCardName();}
+	const title = getPlainTitle();
+	//the printing that was imported, unless the card was renamed since; otherwise what the collector info says
+	const print = card.importedPrint && card.importedPrint.title == title ? card.importedPrint : null;
+	const set = (print ? print.set : card.infoSet || '').trim().toUpperCase();
+	const number = (print ? print.number : (card.infoNumber || '').split('/')[0]).trim().replace(/^0+(?=\d)/, '');
+	const artist = (card.infoArtist || '').trim();
+	var name = (print ? print.name : title || 'unnamed').replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
+	if (set && number) {
+		name += ' [' + set + '] {' + number + '}';
+	}
+	if (artist) {
+		name += ' (' + artist + ')';
+	}
+	return name.replace(/[\x00-\x1f<>:"/\\|?*]/g, '_').replace(/\s+/g, ' ').trim();
+}
+function getPlainTitle() {
+	return (card.text?.title?.text || '').replace(/\{[^}]+\}/g, '').trim();
+}
 function getInlineCardName() {
 	if (card.text == undefined || card.text.title == undefined) {
 		return 'unnamed';
@@ -1351,6 +1372,9 @@ function getTextObstacles(textObject) {
 	}
 	var areas = getPTFrameAreas();
 	const hasPTFrame = areas.length > 0;
+	if (['planeswalkerBorderless', 'planeswalkerTallBorderless', 'planeswalkerNeoSamurai'].includes(card.version)) {
+		areas.push({left:1200/1500, right:1428/1500, top:1847/2100, bottom:1988/2100}); //the loyalty shield
+	}
 	//P/T without a box of its own: printed on the frame, or the small P/T of a card's other side
 	Object.values(card.text || {}).forEach(item => {
 		const text = (item.text || '').replace(/{[^}]*}/g, '').trim();
@@ -2767,6 +2791,7 @@ function alignArt(side) {
 }
 
 function artFromScryfall(scryfallResponse) {
+	importedArtFound = true;
 	scryfallArt = []
 	const artIndex = document.querySelector('#art-index');
 	artIndex.innerHTML = null;
@@ -2803,11 +2828,49 @@ function artFromScryfall(scryfallResponse) {
 		artIndex.value = index;
 	}
 
+	if (getImportedLocalArt()) {
+		// Already loaded with the import. The other arts are only offered as options.
+		const option = document.createElement('option');
+		option.textContent = 'Local file: ' + importedLocalArt.name;
+		option.value = 'local';
+		artIndex.prepend(option);
+		artIndex.value = 'local';
+		return;
+	}
 	changeArtIndex();
+}
+//The file in local_art that has the name that was entered for the import, for the card (or side) this selected
+var importedLocalArt = null;
+var importedArtFound = false; //whether the art of the last import is known, so that it's at least loading
+function getImportedLocalArt() {
+	return importedLocalArt && importedLocalArt.index == document.querySelector('#import-index').value ? importedLocalArt : null;
+}
+function loadImportedLocalArt() {
+	uploadArt(importedLocalArt.src, 'autoFit');
+	artistEdited(scryfallCard[importedLocalArt.index].artist || '');
+}
+//Resolves to null if the text isn't the name of an image file in local_art. The ending can be missing if it has a set and number
+async function findLocalArt(text) {
+	const name = text.trim();
+	if (/\.(png|jpe?g|webp|avif|bmp|gif|svg)$/i.test(name)) {return getLocalArt(name);}
+	if (!/\[\w+\].*\{[^{}]+\}/.test(name)) {return null;}
+	const files = await Promise.all(['.png', '.jpg', '.jpeg', '.webp'].map(ending => getLocalArt(name + ending)));
+	return files.find(file => file) || null;
+}
+async function getLocalArt(name) {
+	const src = '/local_art/' + encodeURIComponent(name);
+	try {
+		const response = await fetch(src, {method:'HEAD'});
+		return response.ok && /^image\//.test(response.headers.get('Content-Type')) ? {name:name, src:src} : null;
+	} catch (error) {
+		return null;
+	}
 }
 function changeArtIndex() {
 	const artIndexValue = document.querySelector('#art-index').value;
-	if (artIndexValue != 0 || artIndexValue == '0') {
+	if (artIndexValue == 'local') {
+		loadImportedLocalArt();
+	} else if (artIndexValue != 0 || artIndexValue == '0') {
 		const scryfallCardForArt = scryfallArt[artIndexValue];
 		uploadArt(scryfallCardForArt.image_uris.art_crop, 'autoFit');
 		artistEdited(scryfallCardForArt.artist);
@@ -4021,6 +4084,9 @@ function enableCollectorInfo() {
 	localStorage.setItem('enableCollectorInfo', document.querySelector('#enableCollectorInfo').checked);
 	bottomInfoEdited();
 }
+function setDownloadPrintName(value) {
+	localStorage.setItem('downloadPrintName', value);
+}
 function enableImportCollectorInfo() {
 	localStorage.setItem('enableImportCollectorInfo', document.querySelector('#enableImportCollectorInfo').checked);
 }
@@ -4243,13 +4309,16 @@ function drawCard() {
 	}
 }
 //DOWNLOADING
-function downloadCard(alt = false, jpeg = false) {
-	if (card.infoArtist.replace(/ /g, '') == '' && !card.artSource.includes('/img/blank.png') && !card.artZoom == 0) {
+function isArtistMissing() {
+	return card.infoArtist.replace(/ /g, '') == '' && !card.artSource.includes('/img/blank.png') && !card.artZoom == 0;
+}
+function downloadCard(alt = false, jpeg = false, name = getDownloadName()) {
+	if (isArtistMissing()) {
 		notify('You must credit an artist before downloading!', 5);
 	} else {
 		// Prep file information
 		var imageDataURL;
-		var imageName = getCardName();
+		var imageName = name;
 		if (jpeg) {
 			imageDataURL = cardCanvas.toDataURL('image/jpeg', 0.8);
 			imageName = imageName + '.jpg';
@@ -4341,7 +4410,7 @@ async function bulkDownloadZip() {
             await new Promise(resolve => setTimeout(resolve, 50));
             drawCard();
             
-            const imageName = getCardName() + '.png';
+            const imageName = getDownloadName() + '.png';
             const imageData = cardCanvas.toDataURL('image/png').split(',')[1];
             
             zip.file(imageName, imageData, { base64: true });
@@ -4396,7 +4465,7 @@ async function bulkDownloadZip() {
     console.log('Bulk download process finished. User state restored.');
 }
 //IMPORT/SAVE TAB
-function importCard(cardObject, selectedIndex = 0) {
+function importCard(cardObject, selectedIndex = 0, localArt = null) {
 	console.log('Import card called with:', cardObject); // Log initial import data
 	scryfallCard = cardObject;
 	const importIndex = document.querySelector('#import-index');
@@ -4426,6 +4495,7 @@ function importCard(cardObject, selectedIndex = 0) {
 	if (selectedIndex > 0) {
 		importIndex.value = selectedIndex;
 	}
+	importedLocalArt = localArt ? {...localArt, index:importIndex.value} : null;
 	changeCardIndex();
 }
 
@@ -5318,7 +5388,7 @@ else if (card.version.includes('station') && isStationText(cardToImport.oracle_t
 					planeswalkerAbility = ['', planeswalkerAbility[0]];
 				}
 				card.text['ability' + i].text = planeswalkerAbility[1].replace('(', '{i}(').replace(')', '){/i}');
-				if (card.version == 'planeswalkerTall' || card.version == 'planeswalkerCompleated') {
+				if (card.version.includes('Tall') || card.version == 'planeswalkerCompleated') {
 					document.querySelector('#planeswalker-height-' + i).value = Math.round(scaleHeight(0.3572) / planeswalkerAbilities.length);
 				} else if (card.version == 'planeswalkerNeoSamurai') {
 					document.querySelector('#planeswalker-height-' + i).value = Math.floor(scaleHeight(0.257) / planeswalkerAbilities.length);
@@ -5424,10 +5494,15 @@ else if (card.version.includes('station') && isStationText(cardToImport.oracle_t
 			console.log('Scryfall API search failed.')
 		}
 	}
+	//for the name of the downloaded image
+	card.importedPrint = cardToImport.set && cardToImport.collector_number ? {name:cardToImport.name, title:getPlainTitle(), set:cardToImport.set, number:cardToImport.collector_number} : null;
 	//art
 	document.querySelector('#art-name').value = cardToImport.name;
 	fetchScryfallData(cardToImport.name, artFromScryfall, 'art');
-	if (document.querySelector('#importAllPrints').checked) {
+	importedArtFound = !!getImportedLocalArt();
+	if (importedArtFound) {
+		loadImportedLocalArt();
+	} else if (document.querySelector('#importAllPrints').checked) {
 		document.querySelector('#art-index').value = document.querySelector('#import-index').value;
 		changeArtIndex();
 	}
@@ -5917,19 +5992,32 @@ function parseCardText(text) {
 function simplifyCardName(name) {
 	return (name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/æ/gi, 'ae').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 }
-//Imports the exact printing if the text has a set code and collector number, otherwise searches for the name
+//Imports the exact printing if the text has a set code and collector number, otherwise searches for the name.
+//Resolves to whether a card was imported
 var importTextCount = 0;
 async function importCardByText(text, unique = '') {
 	const request = ++ importTextCount;
 	const {name, set, number} = parseCardText(text);
+	const localArt = await findLocalArt(text);
+	if (request != importTextCount) {
+		return false;
+	}
 	const importLatest = (cards, index) => {
-		if (request == importTextCount) {
-			importCard(cards, index);
-		}
+		if (request != importTextCount) {return false;}
+		importCard(cards, index, localArt);
+		return true;
 	};
+	const search = (cardName, callback, filter = '') => new Promise((resolve, reject) => {
+		fetchScryfallData(cardName, cards => {
+			try {
+				resolve(callback(cards));
+			} catch (error) {
+				reject(error);
+			}
+		}, unique, filter, () => resolve(false));
+	});
 	if (!set || !number) {
-		fetchScryfallData(name, importLatest, unique, set ? '%20set%3D' + set : '');
-		return;
+		return search(name, importLatest, set ? '%20set%3D' + set : '');
 	}
 	const printing = set.toUpperCase() + ' #' + number;
 	const language = document.querySelector('#import-language').value;
@@ -5948,17 +6036,14 @@ async function importCardByText(text, unique = '') {
 		console.log('Scryfall API search failed.', error);
 	}
 	if (request != importTextCount) {
-		return; //something else was entered in the meantime
+		return false; //something else was entered in the meantime
 	}
 	//a wrong number would give a different card: then the name counts
 	const wanted = simplifyCardName(name);
 	const names = card ? [card.name, card.printed_name, card.flavor_name].concat((card.card_faces || []).flatMap(face => [face.name, face.printed_name, face.flavor_name])).filter(Boolean) : [];
 	if (!card || !names.some(item => simplifyCardName(item).startsWith(wanted))) {
 		notify((card ? printing + ' is "' + card.name + '", not "' + name + '".' : 'No card found for ' + printing + '.') + (name ? ' Searching by name instead.' : ''), 5);
-		if (name) {
-			fetchScryfallData(name, importLatest, unique);
-		}
-		return;
+		return name ? search(name, importLatest) : false;
 	}
 	const searchName = card.card_faces ? card.card_faces[0].name : card.name;
 	//the name can be the one of the back side
@@ -5970,21 +6055,20 @@ async function importCardByText(text, unique = '') {
 		if (card.lang != language) {
 			artFromScryfall([cards[faceIndex]]); //the search for its art only finds cards in the selected language
 		}
-		return;
+		return true;
 	}
 	//all printings are wanted as options: list them, with this one selected
-	fetchScryfallData(searchName, prints => {
+	return search(searchName, prints => {
 		const index = prints.findIndex(item => item.set == card.set && item.collector_number == card.collector_number);
 		if (index >= 0) {
-			importLatest(prints, index + faceIndex);
-		} else {
-			importLatest([...cards, ...prints], faceIndex);
+			return importLatest(prints, index + faceIndex);
 		}
-	}, unique);
+		return importLatest([...cards, ...prints], faceIndex);
+	});
 }
 
 //SCRYFALL STUFF MAY BE CHANGED IN THE FUTURE
-function fetchScryfallData(cardName, callback = console.log, unique = '', filter = '') {
+function fetchScryfallData(cardName, callback = console.log, unique = '', filter = '', failed = () => {}) {
 	var xhttp = new XMLHttpRequest();
 	xhttp.onreadystatechange = function() {
 		if (this.readyState == 4 && this.status == 200) {
@@ -5997,6 +6081,7 @@ function fetchScryfallData(cardName, callback = console.log, unique = '', filter
 		} else if (this.readyState == 4 && this.status == 404 && !unique && cardName != '') {
 			notify(`No cards found for "${cardName}" in ${cardLanguageSelect.options[cardLanguageSelect.selectedIndex].text}.`, 5);
 		}
+		if (this.readyState == 4 && this.status != 200) {failed();}
 	}
 	cardLanguageSelect = document.querySelector('#import-language');
 	var cardLanguage = `lang%3D${cardLanguageSelect.value}`;
@@ -6073,6 +6158,7 @@ if (!localStorage.getItem('enableImportCollectorInfo')) {
 } else {
 	document.querySelector('#enableImportCollectorInfo').checked = (localStorage.getItem('enableImportCollectorInfo') == 'true');
 }
+document.querySelector('#downloadPrintName').checked = localStorage.getItem('downloadPrintName') == 'true';
 if (!localStorage.getItem('enableNewCollectorStyle')) {
 	localStorage.setItem('enableNewCollectorStyle', 'false');
 } else {

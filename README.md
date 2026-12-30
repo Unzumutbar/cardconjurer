@@ -86,6 +86,10 @@ Be sure, that you are running Docker Desktop under Windows or Mac before you can
 
 When you run the app with its launcher, images you select, drop or paste in the card creator are copied into the `local_art` directory of this repo, and the card only contains their path. Existing files are never replaced, and an image that is already in there (also in a subdirectory) is used instead of being copied again.
 
+If you import a card by a file name such as `War Room [CMR] {361} (Milivoj Ćeran).png` and the `local_art` directory has an image with exactly this name (the ending can be left out), that image is used as the art instead of the one from Scryfall.
+
+To make many cards at once, enter a list of such names on the Import/Save tab. Each card opens in the Art tab, and "Save & Next" downloads the image, saves the card and goes on with the next one.
+
 With Docker or another web server the images are saved inside the cards. You can avoid this by putting the image files in the `local_art` directory yourself. Then, when selecting the image in the Art tab of the card creator, instead of uploading the image you can type the file name in the "Via URL" field.
 
 For example if you add the file:

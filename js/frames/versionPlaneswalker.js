@@ -102,6 +102,12 @@ function planeswalkerEdited() {
 	card.planeswalker.abilityAdjust[2] = document.querySelector('#planeswalker-shift-2').value / card.height;
 	card.planeswalker.abilityAdjust[3] = document.querySelector('#planeswalker-shift-3').value / card.height;
 	card.planeswalker.count = 0;
+	if (card.planeswalker.orig_ability_version && card.planeswalker.orig_ability_version != card.version) {
+		// another layout was loaded, its ability boxes have a size of their own
+		delete card.planeswalker.orig_ability_textbox_x;
+		delete card.planeswalker.orig_ability_textbox_width;
+	}
+	card.planeswalker.orig_ability_version = card.version;
 	var lastY = card.text.ability0.y;
 	for (var i = 0; i < 4; i ++) {
 	 	card.text['ability' + i].y = lastY;

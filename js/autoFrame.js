@@ -2097,21 +2097,43 @@ function prideFaceLayers(info, pips) {
 	layers.cutout.push({name:'Badge Cutout', src:'/img/black.png', masks:[], bounds:{x:60/1500, y:78/2100 + titleOffset, width:84/1500, height:167/2100}, erase:true});
 	return layers;
 }
+// Divides the text box among the abilities there are: switching the layout keeps only their texts
+function fitPlaneswalkerAbilities(height) {
+	var used = [0, 1, 2, 3].map(i => Boolean(card.text['ability' + i].text.trim()));
+	var count = used.filter(Boolean).length;
+	if (!count || !document.querySelector('#planeswalker-height-0') || !card.planeswalker) {
+		return;
+	}
+	used.forEach((item, i) => document.querySelector('#planeswalker-height-' + i).value = item ? Math.floor(scaleHeight(height) / count) : 0);
+	planeswalkerEdited();
+}
+// Also used for the borderless planeswalker frames without Pride (the packs without "Pride" in their name)
+var planeswalkerBuildCount = 0;
 async function autoPridePlaneswalkerFrame(colors, mana_cost, type_line, pack, coloredTitle, margin, prideBorder) {
-	var version = pack == 'PridePlaneswalkerTallBorderless' ? 'planeswalkerTallBorderless' : 'planeswalkerBorderless';
+	var build = ++ planeswalkerBuildCount;
+	var selectedFrameOption = document.querySelector('#autoFrame').value;
+	var previousVersion = card.version;
+	var version = pack.includes('Tall') ? 'planeswalkerTallBorderless' : 'planeswalkerBorderless';
 	var info = getPrideFaceInfo();
 	// with "Auto load frame version" on, a pack that loads later reloads the layout and turns the
 	// margin off again, so for the margin options the pack is loaded (and awaited) here first
 	var previousText = card.text;
-	var importedFace = autoFrameImport;
+	// a card imported earlier into a layout without ability boxes is imported again for the new ones
+	var importedFace = autoFrameImport || ('loyalty' in previousText ? null : getBorderlessImportedFace());
 	if (card.version != version || (margin && autoFramePack != pack)) {
 		await loadPrideFrameVersion(pack);
 	}
 	if (await prideImportAgain(importedFace, previousText)) {
 		return;
 	}
+	if (card.version != previousVersion) {
+		fitPlaneswalkerAbilities(version == 'planeswalkerTallBorderless' ? 0.3572 : 0.2915);
+	}
 	if (margin) {
 		await prideEnableMargin();
+	}
+	if (build != planeswalkerBuildCount || document.querySelector('#autoFrame').value != selectedFrameOption) {
+		return; // a newer update has taken over
 	}
 	prideFaceText(info);
 	if (colors.length == 0 && info.side == 'back' && info.colors) {
@@ -2134,22 +2156,37 @@ async function autoPridePlaneswalkerFrame(colors, mana_cost, type_line, pack, co
 	var prideBaseSrc = prideBorder ? folder + 'pridePrideBorder.png' : prideSrc;
 	var prideBaseName = prideBorder ? 'Pride Frame (Pride Border)' : 'Pride Frame';
 
-	if (coloredTitle) {
+	var pride = pack.startsWith('Pride');
+	if (coloredTitle || !pride) {
 		var properties = cardFrameProperties(colors, mana_cost, type_line, '', 'Borderless');
 		var titleMask = {src:'/img/frames/planeswalker/regular/planeswalkerMaskTitle.png', name:'Title'};
 		var pinlineMask = tall ? {src:'/img/frames/planeswalker/tall/planeswalkerTallMaskPinline.png', name:'Pinline'} : {src:'/img/frames/planeswalker/regular/planeswalkerMaskPinline.png', name:'Pinline'};
-		var letter = properties.typeTitle.toUpperCase();
-		letter = (letter.length > 1) ? (letter == 'ML' ? 'M' : letter[0]) : letter;
-		if (!tall && letter == 'C') {
-			letter = 'A'; // the Borderless planeswalker pack has no colorless frame
+		var letterOf = value => {
+			var letter = value.toUpperCase();
+			letter = (letter.length > 1) ? (letter == 'ML' ? 'M' : letter[0]) : letter;
+			return !tall && letter == 'C' ? 'A' : letter; // the Borderless planeswalker pack has no colorless frame
+		};
+		var letter = letterOf(properties.typeTitle);
+		var layer = (letter, masks) => ({name:showcaseColorNames[letter] + ' Frame', src:folder + letter.toLowerCase() + '.png', masks:masks});
+	}
+	if (!pride) {
+		// top layer first: the pinline (in two halves for two colors) over the whole frame
+		if (properties.pinlineRight) {
+			frames.push(layer(letterOf(properties.pinlineRight), [pinlineMask, {src:'/img/frames/maskRightHalf.png', name:'Right Half'}]));
 		}
-		var frameNames = {'W':'White', 'U':'Blue', 'B':'Black', 'R':'Red', 'G':'Green', 'M':'Multicolored', 'A':'Artifact', 'L':'Land', 'C':'Colorless'};
+		if (letterOf(properties.pinline) != letter) {
+			frames.push(layer(letterOf(properties.pinline), [pinlineMask]));
+		}
+		frames.push(layer(letter, []));
+	} else if (coloredTitle) {
 		// top layer first: Pride pinline over the colored title, which replaces the Pride title bar
 		frames.push({name:'Pride Frame', src:prideSrc, masks:[pinlineMask]});
-		frames.push({name:frameNames[letter] + ' Frame', src:folder + letter.toLowerCase() + '.png', masks:[titleMask]});
+		frames.push(layer(letter, [titleMask]));
 		frames.push({name:'Title Cutout', src:'/img/black.png', masks:[titleMask], erase:true});
 	}
-	frames.push({name:prideBaseName, src:prideBaseSrc, masks:[]});
+	if (pride) {
+		frames.push({name:prideBaseName, src:prideBaseSrc, masks:[]});
+	}
 
 	card.frames = frames;
 	card.frames.reverse();
@@ -2520,6 +2557,7 @@ function showcasePlainLayers(style, colors, layers) {
 // ============================================================================
 // Borderless (Alt) and Borderless with the 1/8th inch margin and the Borderless Extension.
 // Tokens and emblems get the borderless token frame with the short text box.
+// Planeswalkers get the borderless planeswalker frame (the tall one if they have four abilities).
 // With Borderless (Alt), Sagas, Adventures and creatures with a prepare spell get their own borderless layouts,
 // transforming cards get the frames with the transform icon, and Spree cards the one with the plus.
 // Cards with station abilities get the borderless station layout.
@@ -2539,20 +2577,28 @@ function autoBorderlessMarginFrame(frame, colors) {
 	}
 	var alt = frame == 'BorderlessMargin';
 	var type = card.text.type.text;
-	var planeswalker = type.includes('Planeswalker');
-	var token = !planeswalker && /\b(token|emblem)\b/i.test(type);
+	if (/\bplaneswalker\b/i.test(type)) {
+		borderlessMarginBuildCount ++; // cancels a build that is still running
+		var abilities = autoFrameImport ? (autoFrameImport.oracle_text || '').split('\n').length : 0;
+		// without a new import: four abilities, or the tall layout was loaded by hand
+		var tall = autoFrameImport ? abilities > 3 : card.version.includes('planeswalkerTall') || Boolean(card.text.ability3 && card.text.ability3.text.trim());
+		autoPridePlaneswalkerFrame(colors, card.text.mana.text, type, tall ? 'PlaneswalkerTallBorderless' : 'PlaneswalkerBorderless', false, 'regular', false);
+		return true;
+	}
+	planeswalkerBuildCount ++;
+	var token = /\b(token|emblem)\b/i.test(type);
 	var pack = token ? (alt ? 'TokenBorderlessShort' : 'TokenShowcaseShort') : (alt ? 'Borderless' : 'GenericShowcase');
-	var special = alt && !token && !planeswalker ? getBorderlessSpecial(type) : null;
-	var faceInfo = alt && !token && !planeswalker ? getBorderlessFaceInfo(type, special) : {side:null};
+	var special = alt && !token ? getBorderlessSpecial(type) : null;
+	var faceInfo = alt && !token ? getBorderlessFaceInfo(type, special) : {side:null};
 	if (special) {
 		pack = borderlessSpecialPacks[special == 'saga' && faceInfo.side ? 'sagaDFC' : special];
 	}
 	var backInfo = special == 'saga' ? getTransformInfo() : faceInfo; // a saga can be the back side itself
-	var spree = alt && !token && !planeswalker && !special && !faceInfo.side && isBorderlessSpree();
+	var spree = alt && !token && !special && !faceInfo.side && isBorderlessSpree();
 	if (colors.length == 0 && backInfo.side == 'back' && backInfo.colors) {
 		colors = backInfo.colors; // back sides have no mana cost: use the colors from the import
 	}
-	autoBorderlessMarginBuild(colors, card.text.mana.text, type, alt, token, planeswalker, pack, special, faceInfo, spree);
+	autoBorderlessMarginBuild(colors, card.text.mana.text, type, alt, token, pack, special, faceInfo, spree);
 	return true;
 }
 
@@ -2723,7 +2769,7 @@ function borderlessSpecialLayers(special, colors, mana_cost, type_line, mana2Tex
 	return layers;
 }
 
-async function autoBorderlessMarginBuild(colors, mana_cost, type_line, alt, token, planeswalker, pack, special, faceInfo, spree) {
+async function autoBorderlessMarginBuild(colors, mana_cost, type_line, alt, token, pack, special, faceInfo, spree) {
 	var build = ++ borderlessMarginBuildCount;
 	var selectedFrameOption = document.querySelector('#autoFrame').value;
 	var importedFace = autoFrameImport;
@@ -2731,13 +2777,7 @@ async function autoBorderlessMarginBuild(colors, mana_cost, type_line, alt, toke
 	var previousText = card.text;
 	var previousVersion = card.version;
 	var previousRules = card.text.rules ? card.text.rules.text : '';
-	var fromSpecial = Object.values(borderlessSpecialPacks).some(item => borderlessMarginVersions[item] == previousVersion);
-	if (planeswalker && !fromSpecial) {
-		// planeswalkers keep their own layout; only the frame pack is loaded
-		if (autoFramePack != pack) {
-			await loadPrideFrameVersion(pack, false);
-		}
-	} else if (card.version != borderlessMarginVersions[pack] || autoFramePack != pack) {
+	if (card.version != borderlessMarginVersions[pack] || autoFramePack != pack) {
 		await loadPrideFrameVersion(pack);
 	}
 	if (card.version != previousVersion) {
@@ -2751,8 +2791,8 @@ async function autoBorderlessMarginBuild(colors, mana_cost, type_line, alt, toke
 			}
 			borderlessSpellText(spellFace, importedFace);
 		}
-		// to or from a saga, the text boxes are different ones
-		if ((special == 'saga' || special == 'station' || /saga|station/.test(previousVersion)) && await prideImportAgain(importedFace, previousText)) {
+		// to or from a saga or planeswalker, the text boxes are different ones
+		if ((special == 'saga' || special == 'station' || /saga|station|planeswalker/.test(previousVersion)) && await prideImportAgain(importedFace, previousText)) {
 			return;
 		}
 		if (special == 'station') {
@@ -2777,9 +2817,7 @@ async function autoBorderlessMarginBuild(colors, mana_cost, type_line, alt, toke
 	if (faceInfo.side == 'front' && card.text.pt2 && (importedFace || changedFace || card.version != previousVersion)) {
 		card.text.pt2.text = faceInfo.reversePT || (importedFace ? '' : card.text.pt2.text);
 	}
-	if (!planeswalker) {
-		prideSetTypeWidth(1425); // type line width in pixels
-	}
+	prideSetTypeWidth(1425); // type line width in pixels
 	var pips = prideFacePips(faceInfo);
 
 	// (the station layout draws its P/T box itself)
@@ -3302,6 +3340,8 @@ async function autoNeoSamuraiBuild(frame, kind, colors) {
 		}
 		if (kind == 'saga') {
 			prideSagaFromRules(previousRules, null);
+		} else if (kind == 'planeswalker') {
+			fitPlaneswalkerAbilities(0.257);
 		} else if (kind == 'adventure' || kind == 'prepare') {
 			borderlessSpellText(face, null);
 		} else if (kind == 'station' && previousRules != stationConvertedRules && fillStationText(previousRules)) {

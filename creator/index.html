@@ -335,7 +335,6 @@
 							</div>
 						</div>
 						<div class='readable-background padding margin-bottom'>
-							<h5 class='margin-bottom padding input-description'>Position/scale your art (X, Y, Scale, Rotation)<br>Art is now visually adjustable! Click and drag anywhere on the card to move your art around. Hold shift while doing so to scale, or control to rotate. With the mouse over the card, you can also scroll to scale (can be turned off below), use the arrow keys to nudge the art (with shift: further), and Ctrl+Z to undo.</h5>
 							<div class='input-grid margin-bottom'>
 								<input id='art-x' type='number' class='input' oninput='artEdited();' value=0 step='any' aria-label='Art X Position'>
 								<input id='art-y' type='number' class='input' oninput='artEdited();' value=0 step='any' aria-label='Art Y Position'>
@@ -380,27 +379,29 @@
 							</div>
 						</div>
 						<div class='readable-background padding margin-bottom'>
-							<h5 class='margin-bottom padding input-description'>Adjust the colors of your art</h5>
-							<div class='input-grid margin-bottom'>
-								<div>
-									<h5 class='input-description'>Brightness: <span id='art-brightness-value'>100%</span></h5>
-									<input id='art-brightness' type='range' class='input' min='0' max='200' value='100' step='1' oninput='artLookEdited();' aria-label='Art brightness'>
+							<h5 class='collapsible collapsed padding input-description' onclick='toggleCollapse(event);'>Adjust the colors of your art</h5>
+							<div>
+								<div class='input-grid margin-bottom'>
+									<div>
+										<h5 class='input-description'>Brightness: <span id='art-brightness-value'>100%</span></h5>
+										<input id='art-brightness' type='range' class='input' min='0' max='200' value='100' step='1' oninput='artLookEdited();' aria-label='Art brightness'>
+									</div>
+									<div>
+										<h5 class='input-description'>Contrast: <span id='art-contrast-value'>100%</span></h5>
+										<input id='art-contrast' type='range' class='input' min='0' max='200' value='100' step='1' oninput='artLookEdited();' aria-label='Art contrast'>
+									</div>
+									<div>
+										<h5 class='input-description'>Saturation: <span id='art-saturation-value'>100%</span></h5>
+										<input id='art-saturation' type='range' class='input' min='0' max='200' value='100' step='1' oninput='artLookEdited();' aria-label='Art saturation'>
+									</div>
 								</div>
-								<div>
-									<h5 class='input-description'>Contrast: <span id='art-contrast-value'>100%</span></h5>
-									<input id='art-contrast' type='range' class='input' min='0' max='200' value='100' step='1' oninput='artLookEdited();' aria-label='Art contrast'>
+								<div class='input-grid margin-bottom'>
+									<label class='checkbox-container input'>Grayscale
+										<input id='grayscale-art' type='checkbox' onchange='startArtUndoStep(); artLookEdited();'>
+										<span class='checkmark'></span>
+									</label>
+									<button class='input' onclick='resetArtColors();'>Reset Colors</button>
 								</div>
-								<div>
-									<h5 class='input-description'>Saturation: <span id='art-saturation-value'>100%</span></h5>
-									<input id='art-saturation' type='range' class='input' min='0' max='200' value='100' step='1' oninput='artLookEdited();' aria-label='Art saturation'>
-								</div>
-							</div>
-							<div class='input-grid margin-bottom'>
-								<label class='checkbox-container input'>Grayscale
-									<input id='grayscale-art' type='checkbox' onchange='startArtUndoStep(); artLookEdited();'>
-									<span class='checkmark'></span>
-								</label>
-								<button class='input' onclick='resetArtColors();'>Reset Colors</button>
 							</div>
 							<h5 class='padding margin-bottom input-description'>Fill the part of the art area that your art doesn't cover</h5>
 							<select id='art-background' class='input' onchange='startArtUndoStep(); artLookEdited();' aria-label='Fill empty areas'>
@@ -410,71 +411,74 @@
 							</select>
 						</div>
 						<div class='readable-background padding margin-bottom'>
-							<h5 class='margin-bottom padding input-description'>Paint the art over the frame<br>Turn on the brush, then paint on the card preview. While it's on, art hidden by the frame shines through faintly (only in the preview).</h5>
-							<label class='checkbox-container input margin-bottom'>Brush (replaces dragging the art)
-								<input id='art-brush-active' type='checkbox' onchange='setArtBrushActive(this.checked);'>
-								<span class='checkmark'></span>
-							</label>
-							<div class='input-grid margin-bottom'>
-								<div>
-									<h5 class='input-description'>Tool</h5>
-									<select id='art-brush-tool' class='input'>
-										<option value='brush'>Brush</option>
-										<option value='wand'>Magic wand (click similar colors)</option>
-									</select>
-								</div>
-								<div>
-									<h5 class='input-description'>Paint with</h5>
-									<select id='art-brush-mode' class='input'>
-										<option value='art'>Art over the frame</option>
-										<option value='artText'>Art over the frame and text</option>
-										<option value='text'>Restore the text</option>
-										<option value='frame'>Restore everything</option>
-									</select>
-								</div>
-								<div>
-									<h5 class='input-description'>Size</h5>
-									<input id='art-brush-size' type='range' class='input' min='10' max='600' value='120' step='5' aria-label='Brush size'>
-								</div>
-								<div>
-									<h5 class='input-description'>Softness</h5>
-									<input id='art-brush-softness' type='range' class='input' min='0' max='100' value='40' step='5' aria-label='Brush softness'>
-								</div>
-								<div>
-									<h5 class='input-description'>Opacity</h5>
-									<input id='art-brush-opacity' type='range' class='input' min='5' max='100' value='100' step='5' aria-label='Brush opacity'>
-								</div>
-								<div>
-									<h5 class='input-description'>Magic wand tolerance</h5>
-									<input id='art-brush-tolerance' type='range' class='input' min='1' max='60' value='15' step='1' aria-label='Magic wand tolerance'>
-								</div>
-								<div>
-									<h5 class='input-description'>Show hidden art</h5>
-									<input id='art-brush-ghost' type='range' class='input' min='0' max='90' value='35' step='5' oninput='queueArtBrushRedraw();' aria-label='Visibility of hidden art while painting'>
-								</div>
-								<div>
-									<h5 class='input-description'>Zoom</h5>
-									<input id='art-brush-zoom' type='range' class='input' min='1' max='8' value='1' step='0.1' oninput='setArtBrushActive(true); setArtBrushZoom(parseFloat(this.value));' aria-label='Preview zoom'>
-								</div>
-							</div>
-							<div class='input-grid margin-bottom'>
-								<button class='input' onclick='undoArtBrush();'>Undo Stroke</button>
-								<button class='input' onclick='clearArtBrush();'>Clear Painted Area</button>
-							</div>
-							<h5 class='padding margin-bottom input-description'>Hold Alt to restore, + and - (or [ and ]) change the size, Ctrl+Z undoes. Ctrl+Scroll zooms, hold Space or the middle mouse button to move the zoomed card.</h5>
-							<div class='input-grid margin-bottom'>
-								<label class='checkbox-container input' title='The painted area follows when you move, scale or rotate the art'>Move painted area with the art
-									<input id='art-brush-lock' type='checkbox' checked onchange='setArtBrushLock(this.checked);'>
+							<h5 class='collapsible collapsed padding input-description' onclick='toggleCollapse(event);'>Paint the art over the frame</h5>
+							<div>
+								<h5 class='margin-bottom padding input-description'>Turn on the brush, then paint on the card preview. While it's on, art hidden by the frame shines through faintly (only in the preview).</h5>
+								<label class='checkbox-container input margin-bottom'>Brush (replaces dragging the art)
+									<input id='art-brush-active' type='checkbox' onchange='setArtBrushActive(this.checked);'>
 									<span class='checkmark'></span>
 								</label>
-								<div>
-									<h5 class='input-description'>Drop shadow on the frame</h5>
-									<input id='art-brush-shadow' type='range' class='input' min='0' max='100' value='0' step='5' oninput='setArtBrushShadow();' aria-label='Drop shadow strength'>
+								<div class='input-grid margin-bottom'>
+									<div>
+										<h5 class='input-description'>Tool</h5>
+										<select id='art-brush-tool' class='input'>
+											<option value='brush'>Brush</option>
+											<option value='wand'>Magic wand (click similar colors)</option>
+										</select>
+									</div>
+									<div>
+										<h5 class='input-description'>Paint with</h5>
+										<select id='art-brush-mode' class='input'>
+											<option value='art'>Art over the frame</option>
+											<option value='artText'>Art over the frame and text</option>
+											<option value='text'>Restore the text</option>
+											<option value='frame'>Restore everything</option>
+										</select>
+									</div>
+									<div>
+										<h5 class='input-description'>Size</h5>
+										<input id='art-brush-size' type='range' class='input' min='10' max='600' value='120' step='5' aria-label='Brush size'>
+									</div>
+									<div>
+										<h5 class='input-description'>Softness</h5>
+										<input id='art-brush-softness' type='range' class='input' min='0' max='100' value='40' step='5' aria-label='Brush softness'>
+									</div>
+									<div>
+										<h5 class='input-description'>Opacity</h5>
+										<input id='art-brush-opacity' type='range' class='input' min='5' max='100' value='100' step='5' aria-label='Brush opacity'>
+									</div>
+									<div>
+										<h5 class='input-description'>Magic wand tolerance</h5>
+										<input id='art-brush-tolerance' type='range' class='input' min='1' max='60' value='15' step='1' aria-label='Magic wand tolerance'>
+									</div>
+									<div>
+										<h5 class='input-description'>Show hidden art</h5>
+										<input id='art-brush-ghost' type='range' class='input' min='0' max='90' value='35' step='5' oninput='queueArtBrushRedraw();' aria-label='Visibility of hidden art while painting'>
+									</div>
+									<div>
+										<h5 class='input-description'>Zoom</h5>
+										<input id='art-brush-zoom' type='range' class='input' min='1' max='8' value='1' step='0.1' oninput='setArtBrushActive(true); setArtBrushZoom(parseFloat(this.value));' aria-label='Preview zoom'>
+									</div>
 								</div>
-							</div>
-							<div class='padding drop-area'>
-								<h5 class='margin-bottom padding input-description'>Or add a cutout: your art with a transparent background, not cropped</h5>
-								<input type='file' accept='.png, .webp' class='input' oninput='uploadFiles(event.target.files, importArtBrushCutout); this.value = "";' data-dropFunction='importArtBrushCutout' data-otherParams='' aria-label='Upload cutout'>
+								<div class='input-grid margin-bottom'>
+									<button class='input' onclick='undoArtBrush();'>Undo Stroke</button>
+									<button class='input' onclick='clearArtBrush();'>Clear Painted Area</button>
+								</div>
+								<h5 class='padding margin-bottom input-description'>Hold Alt to restore, + and - (or [ and ]) change the size, Ctrl+Z undoes. Ctrl+Scroll zooms, hold Space or the middle mouse button to move the zoomed card.</h5>
+								<div class='input-grid margin-bottom'>
+									<label class='checkbox-container input' title='The painted area follows when you move, scale or rotate the art'>Move painted area with the art
+										<input id='art-brush-lock' type='checkbox' checked onchange='setArtBrushLock(this.checked);'>
+										<span class='checkmark'></span>
+									</label>
+									<div>
+										<h5 class='input-description'>Drop shadow on the frame</h5>
+										<input id='art-brush-shadow' type='range' class='input' min='0' max='100' value='0' step='5' oninput='setArtBrushShadow();' aria-label='Drop shadow strength'>
+									</div>
+								</div>
+								<div class='padding drop-area'>
+									<h5 class='margin-bottom padding input-description'>Or add a cutout: your art with a transparent background, not cropped</h5>
+									<input type='file' accept='.png, .webp' class='input' oninput='uploadFiles(event.target.files, importArtBrushCutout); this.value = "";' data-dropFunction='importArtBrushCutout' data-otherParams='' aria-label='Upload cutout'>
+								</div>
 							</div>
 						</div>
 						<div class='readable-background padding margin-bottom'>
@@ -816,6 +820,13 @@
 							</select>
 						</div>
 						<div class='readable-background margin-bottom padding'>
+							<h5 class='padding margin-bottom input-description'>Import several cards one after another. Each one opens in the Art tab, so that you can adjust its art. "Save &amp; Next" then downloads the image, saves the card and goes on with the next one.</h5>
+							<textarea id='batch-list' class='input margin-bottom' onchange='rememberBatchList();' placeholder='One card per line, for example: Orzhov Advokist [C16] {3} (Jason A. Engle)' aria-label='Cards to import'></textarea>
+							<h5 class='padding input-description'>Frame (also sets "Automatically update frame")</h5>
+							<select id='batch-frame' class='input margin-bottom' aria-label='Frame for these cards'></select>
+							<button id='batch-start' class='input' onclick='startBatch();'>Start</button>
+						</div>
+						<div class='readable-background margin-bottom padding'>
 							<h5 class='padding margin-bottom input-description'>Paste full text</h5>
 							<button class='input margin-bottom' onclick='pasteCardText();'>Paste card</button>
 						</div>
@@ -826,6 +837,13 @@
 							<select id='load-card-options' class='input margin-bottom' type='text' onchange='loadCard(this.value);' aria-label='Load a saved card'></select>
 							<h5 class='padding margin-bottom input-description'>Delete selected card</h5>
 							<button class='input' onclick='deleteCard();'>Delete Card</button>
+						</div>
+						<div class='readable-background padding margin-bottom'>
+							<h5 class='padding margin-bottom input-description'>Names of downloaded images</h5>
+							<label class='checkbox-container input'>Card Name [SET] {Number} (Artist)
+								<input id='downloadPrintName' type='checkbox' onchange='setDownloadPrintName(this.checked);'>
+								<span class='checkmark'></span>
+							</label>
 						</div>
 						<div class='readable-background padding margin-bottom'>
 							<h5 class='padding margin-bottom input-description'>Download all saved cards as a file</h5>
@@ -932,7 +950,15 @@
 						</label>
 					</div>
 				</div>
-				<div class='readable-background padding'>
+				<div class='readable-background padding download-footer'>
+					<div id='batch-bar' class='hidden'>
+						<h5 id='batch-status' class='padding input-description' role='status'></h5>
+						<div class='input-grid'>
+							<button id='batch-next' class='input' onclick='saveBatchCard();'>Save &amp; Next</button>
+							<button id='batch-skip' class='input' onclick='skipBatchCard();'>Skip</button>
+							<button class='input' onclick='stopBatch();'>Stop</button>
+						</div>
+					</div>
 					<h3 class='download padding' onclick='downloadCard();'>Download your card</h3>
 					<h5 onclick='downloadCard(false, true);' id='downloadJpg' href='' target='_blank' class='padding download input-description'>Click here to download as JPEG</h5>
 					<h5 onclick='downloadCard(true);' id='downloadAlt' href='' target='_blank' class='padding download input-description'>Click here for an alternative download</h5>
@@ -1124,5 +1150,6 @@
 	<script defer src='/js/autoFrame.js'></script>
 	<script defer src='/js/cardStorage.js'></script>
 	<script defer src='/js/creator-23.js'></script>
+	<script defer src='/js/batch.js'></script>
 	<script defer src='/js/frameSearch.js'></script>
 <!-- END OF CONTENT -->
