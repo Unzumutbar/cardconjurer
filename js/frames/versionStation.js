@@ -81,6 +81,9 @@ async function initializeStationFrame(frameType = 'regular', preservedData = nul
 				card.station.squares[2].width = 1712;
 				card.station.squares[2].x = 1;
 				break;
+			case 'neoSamurai':
+				applyStationVersion();
+				break;
 			case 'regular':
 			default:
 				card.station.borderlessXOffset = 0;
@@ -187,6 +190,20 @@ if (typeof window.originalTextEdited === 'undefined' && typeof textEdited === 'f
 // UTILITY FUNCTIONS
 //=====================================
 
+// Samurai (NEO) has a narrower text box
+function applyStationVersion() {
+	if (card.version == 'stationNeoSamurai') {
+		card.station.borderlessXOffset = 26;
+		[1, 2].forEach(i => Object.assign(card.station.squares[i], {width: 1662, x: 26}));
+	}
+}
+
+// Distance from the bottom of the card to the text box (of 2100)
+function getStationBottomDistance() {
+	if (card.version == 'stationNeoSamurai') return 222;
+	return card.station.importSettings?.versionOverrides?.[card.version]?.minDistanceFromBottom || card.station.minDistanceFromBottom || 300;
+}
+
 function setupStationImage(imageName, imagePath, logName) {
 	const image = new Image();
 	image.crossOrigin = 'anonymous';
@@ -228,7 +245,7 @@ function extractManaSymbols(manaText) {
 // 'w', 'u', 'b', 'r', 'g', 'm' (multicolored) or '' (colorless). Lands have no mana cost, so the auto frame
 // passes on the colors it found.
 function getStationColorKey() {
-	if (typeof card.station?.frameColor == 'string' && document.querySelector('#autoFrame').value == 'BorderlessMargin') {
+	if (typeof card.station?.frameColor == 'string' && ['BorderlessMargin', 'NeoSamuraiMargin'].includes(document.querySelector('#autoFrame').value)) {
 		return card.station.frameColor;
 	}
 	const manaSymbols = extractManaSymbols(card.text?.mana?.text || '');
@@ -629,7 +646,8 @@ function updateImageFromMana(imageType, imageProp, colorModeProp) {
 	if (card.station[colorModeProp] !== 'auto' || !card.text?.mana) return;
 	
 	const suffix = getStationColorKey() || 'a';
-	const imagePath = `/img/frames/station/${imageType}/${suffix}.png`;
+	const imageFolder = imageType == 'pt' && card.version == 'stationNeoSamurai' ? 'neo/samurai' : 'station';
+	const imagePath = `/img/frames/${imageFolder}/${imageType}/${suffix}.png`;
 	const image = window[imageProp];
 	
 	if (image && !image.src.endsWith(imagePath)) {
@@ -860,7 +878,7 @@ function layoutStationText() {
 		squareWidth * (card.text.pt?.text?.trim() ? 0.865 : 1)
 	];
 	const top = Math.round(0.6303 * card.height);
-	const minDistance = card.station.importSettings?.versionOverrides?.[card.version]?.minDistanceFromBottom || card.station.minDistanceFromBottom;
+	const minDistance = getStationBottomDistance();
 	const available = card.height - scaleHeight(minDistance / 2100) - top;
 	const badgeHeight = card.station.badgeSettings.height + 8;
 	
@@ -1010,12 +1028,7 @@ function stationEdited() {
 	card.station.squares[2].y = calculatedY;
 	
 	// Calculate maximum height based on distance from bottom - USE VERSION-SPECIFIC OVERRIDE
-	let minDistanceFromBottom = card.station.minDistanceFromBottom || 300; // Default fallback
-	
-	// Check for version-specific override
-	if (card.station.importSettings?.versionOverrides?.[card.version]?.minDistanceFromBottom) {
-		minDistanceFromBottom = card.station.importSettings.versionOverrides[card.version].minDistanceFromBottom;
-	}
+	let minDistanceFromBottom = getStationBottomDistance();
 	
 	// Account for margins by adding 80 to the minimum distance
 	if (card.margins) {
@@ -1269,6 +1282,7 @@ function resetStationSettings() {
 	
 	delete card.station;
 	initializeStationDefaults();
+	applyStationVersion();
 	card.station.badgeValues = preservedBadgeValues;
 	card.station.frameColor = preservedFrameColor;
 	

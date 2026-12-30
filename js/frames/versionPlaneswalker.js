@@ -128,7 +128,7 @@ function planeswalkerEdited() {
 	planeswalkerPreFrameContext.clearRect(0, 0, planeswalkerPreFrameCanvas.width, planeswalkerPreFrameCanvas.height);
 	planeswalkerPreFrameContext.globalCompositeOperation = 'source-over';
 	planeswalkerPostFrameContext.clearRect(0, 0, planeswalkerPostFrameCanvas.width, planeswalkerPostFrameCanvas.height);
-	if (!['planeswalkerSDCC15', 'planeswalkerSeventh'].includes(card.version)) {
+	if (!['planeswalkerSDCC15', 'planeswalkerSeventh', 'planeswalkerNeoSamurai'].includes(card.version)) {
 		for (var i = 0; i < card.planeswalker.count; i ++) {
 			var x = scaleX(card.planeswalker.x);
 			var y = scaleY(card.text['ability' + i].y);
@@ -164,12 +164,29 @@ function planeswalkerEdited() {
 		planeswalkerPreFrameContext.drawImage(planeswalkerTextMask, scaleX(0), scaleY(0), scaleWidth(1), scaleHeight(1));
 	}
 	planeswalkerPostFrameContext.globalCompositeOperation = 'source-over';
+	if (card.version == 'planeswalkerNeoSamurai') {
+		// the text box of this frame is not see-through, so its stripes go on top
+		for (var i = 1; i < card.planeswalker.count; i ++) {
+			var stripeY = scaleY(card.text['ability' + i].y);
+			var stripeBottom = i == card.planeswalker.count - 1 ? scaleY(1878/2100) : stripeY + scaleHeight(card.text['ability' + i].height);
+			planeswalkerPostFrameContext.fillStyle = 'rgba(255, 255, 255, 0.4)';
+			planeswalkerPostFrameContext.fillRect(scaleX(116/1500), stripeY - 1, scaleWidth(1268/1500), 3);
+			if (i % 2) {
+				planeswalkerPostFrameContext.fillStyle = 'rgba(255, 255, 255, 0.08)';
+				planeswalkerPostFrameContext.fillRect(scaleX(116/1500), stripeY, scaleWidth(1268/1500), stripeBottom - stripeY);
+			}
+		}
+	}
 	planeswalkerPostFrameContext.fillStyle = 'white'
 	planeswalkerPostFrameContext.font = scaleHeight(0.0286) + 'px belerenbsc';
 	planeswalkerPostFrameContext.textAlign = 'center';
 	for (var i = 0; i < card.planeswalker.count; i ++) {
 		var planeswalkerIconValue = card.planeswalker.abilities[i];
 		var planeswalkerPlacement = scaleY(planeswalkerAbilityLayout[planeswalkerTall][card.planeswalker.count - 1][i] + card.planeswalker.abilityAdjust[i])
+		if (card.version == 'planeswalkerNeoSamurai') {
+			// next to the middle of the ability
+			planeswalkerPlacement = scaleY(card.text['ability' + i].y + card.text['ability' + i].height / 2 - 0.0086 + card.planeswalker.abilityAdjust[i]);
+		}
 		if (planeswalkerIconValue.includes('+')) {
 			if (plusIcon.complete) {
 				planeswalkerPostFrameContext.drawImage(plusIcon, scaleX(0.0294), planeswalkerPlacement - scaleHeight(0.0258), scaleWidth(0.14), scaleHeight(0.0724));

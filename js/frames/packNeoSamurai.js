@@ -10,6 +10,8 @@ availableFrames = [
 	{name:'Red Frame', src:'/img/frames/neo/samurai/r.png', masks:masks},
 	{name:'Green Frame', src:'/img/frames/neo/samurai/g.png', masks:masks},
 	{name:'Multicolored Frame', src:'/img/frames/neo/samurai/m.png', masks:masks},
+	{name:'Land Frame', src:'/img/frames/neo/samurai/l.png', masks:masks},
+	{name:'Colorless Frame', src:'/img/frames/neo/samurai/c.png', masks:masks},
 	{name:'Artifact Overlay', src:'/img/frames/neo/samurai/a.png', masks:masks},
 	{name:'White Power/Toughness', src:'/img/frames/neo/samurai/pt/w.png', bounds:bounds},
 	{name:'Blue Power/Toughness', src:'/img/frames/neo/samurai/pt/u.png', bounds:bounds},
@@ -23,6 +25,16 @@ availableFrames = [
 	{name:'Red Legend Crown', src:'/img/frames/neo/samurai/crown/r.png', bounds:bounds2},
 	{name:'Green Legend Crown', src:'/img/frames/neo/samurai/crown/g.png', bounds:bounds2},
 	{name:'Multicolored Legend Crown', src:'/img/frames/neo/samurai/crown/m.png', bounds:bounds2},
+	{name:'Artifact Power/Toughness', src:'/img/frames/neo/samurai/pt/a.png', bounds:bounds},
+	{name:'Land Power/Toughness', src:'/img/frames/neo/samurai/pt/l.png', bounds:bounds},
+	{name:'Colorless Power/Toughness', src:'/img/frames/neo/samurai/pt/c.png', bounds:bounds},
+	{name:'Artifact Legend Crown', src:'/img/frames/neo/samurai/crown/a.png', bounds:bounds2},
+	{name:'Land Legend Crown', src:'/img/frames/neo/samurai/crown/l.png', bounds:bounds2},
+	{name:'Colorless Legend Crown', src:'/img/frames/neo/samurai/crown/c.png', bounds:bounds2},
+	{name:'Transform Badge', src:'/img/frames/m15/prideDFC/transformWhite.png', bounds:{x:30/1500, y:108/2100, width:200/1500, height:170/2100}},
+	{name:'Modal Badge (Front)', src:'/img/frames/m15/prideDFC/modalFrontWhite.png', bounds:{x:30/1500, y:108/2100, width:200/1500, height:170/2100}},
+	{name:'Modal Badge (Back)', src:'/img/frames/m15/prideDFC/modalBackWhite.png', bounds:{x:30/1500, y:108/2100, width:200/1500, height:170/2100}},
+	{name:'Spree', src:'/img/frames/neo/samurai/spree.png', bounds:{x:1344/1500, y:116/2100, width:130/1500, height:130/2100}},
 	{name:'Rare Stamp', src:'/img/frames/neo/samurai/stamp.png', bounds:{x:0.4354, y:0.9072, width:0.1294, height:0.042}}
 ];
 //disables/enables the "Load Frame Version" button
@@ -46,8 +58,8 @@ document.querySelector('#loadFrameVersion').onclick = async function() {
 	loadTextOptions({
 		mana: {name:'Mana Cost', text:'', y:0.0777, width:0.9292, height:71/2100, oneLine:true, size:71/1638, align:'right', shadowX:-0.001, shadowY:0.0029, manaCost:true, manaSpacing:0},
 		title: {name:'Title', text:'', x:0.0854, y:0.0686, width:0.8292, height:0.0543, oneLine:true, font:'belerenb', size:0.0381, color:'white'},
-		type: {name:'Type', text:'', x:0.0854, y:0.5664, width:0.8292, height:0.0543, oneLine:true, font:'belerenb', size:0.0324, color:'white'},
-		rules: {name:'Rules Text', text:'', x:0.086, y:0.6303, width:0.828, height:0.2762, size:0.0362, color:'white'},
+		type: {name:'Type', text:'', x:0.0854, y:0.5664, width:0.765, height:0.0543, oneLine:true, font:'belerenb', size:0.0324, color:'white'},
+		rules: {name:'Rules Text', text:'', x:0.086, y:0.6350, width:0.828, height:0.2715, size:0.0362, color:'white'},
 		pt: {name:'Power/Toughness', text:'', x:0.7928, y:0.9062, width:0.1367, height:0.0372, size:0.0372, font:'belerenbsc', oneLine:true, align:'center', color:'white'}
 	});
 }

@@ -1739,6 +1739,10 @@ function autoFrame() {
 	if (autoBorderlessMarginFrame(frame, colors)) {
 		return;
 	}
+	// Samurai + 1/8th inch margin (see the end of this file)
+	if (autoNeoSamuraiFrame(frame, colors)) {
+		return;
+	}
 	// Showcase frames + 1/8th inch margin (see the end of this file)
 	if (autoShowcaseMarginFrame(frame, colors)) {
 		return;
@@ -1870,6 +1874,7 @@ async function prideEnableMargin() {
 	drawNewGuidelines();
 }
 var pridePrideBorderlessExtension = {name:'Pride Borderless Extension', src:'/img/frames/margins/prideBorderlessBorderExtension.png', masks:[], bounds:{x:-0.044, y:-1/35, width:1.088, height:37/35}};
+var blackExtensionLandscape = {name:'Black Extension (Landscape)', src:'/img/frames/margins/blackBorderExtensionLandscape.png', masks:[], bounds:{x:-1/35, y:-0.044, width:37/35, height:1.088}};
 var blackExtension = {name:'Black Extension', src:'/img/frames/margins/blackBorderExtension.png', masks:[], bounds:{x:-0.044, y:-1/35, width:1.088, height:37/35}};
 var borderlessBottomBarExtension = {name:'Borderless Extension (Bottom Bar)', src:'/img/frames/margins/borderlessBottomBarExtension.png', masks:[], bounds:{x:-0.044, y:-1/35, width:1.088, height:37/35}};
 // margin: 'pride' adds the Pride Borderless Extension, 'black' the Black Extension, 'bottomBar' the
@@ -1880,7 +1885,7 @@ var prideBorderedExtension = {name:'Pride Extension', src:'/img/frames/margins/p
 var prideMysticalExtension = {name:'Pride Mystical Archive Extension', src:'/img/frames/mysticalArchive/pride/margin.png', masks:[], bounds:{x:-0.044, y:-1/35, width:2186/2010, height:2974/2814}};
 var prideMysticalBorderExtension = {name:'Pride Mystical Archive Extension (Pride Border)', src:'/img/frames/mysticalArchive/pride/marginPrideBorder.png', masks:[], bounds:{x:-0.044, y:-1/35, width:2186/2010, height:2974/2814}};
 function prideAddExtension(frames, margin) {
-	var extensions = {regular:prideBorderlessExtension, pride:pridePrideBorderlessExtension, black:blackExtension, bottomBar:borderlessBottomBarExtension, prideBordered:prideBorderedExtension, mystical:prideMysticalExtension, mysticalPride:prideMysticalBorderExtension};
+	var extensions = {regular:prideBorderlessExtension, pride:pridePrideBorderlessExtension, black:blackExtension, blackLandscape:blackExtensionLandscape, bottomBar:borderlessBottomBarExtension, prideBordered:prideBorderedExtension, mystical:prideMysticalExtension, mysticalPride:prideMysticalBorderExtension};
 	var wanted = margin == 'none' ? null : (extensions[margin] || prideBorderlessExtension);
 	// the Mystical Archive margins depend on the card's colors and are added again when needed
 	for (var i = frames.length - 1; i >= 0; i --) {
@@ -1965,7 +1970,7 @@ async function prideImportAgain(face, previousText) {
 // The original positions are kept on the text boxes, so they are gone when another layout is loaded.
 function prideFaceText(info, lightTextBox) {
 	borderlessFaceText(null);
-	var saga = card.version == 'sagaPrideBorderless';
+	var saga = card.version == 'sagaPrideBorderless' || card.version == 'sagaNeoSamurai';
 	var planeswalker = card.version.includes('planeswalker');
 	var mode = info.modal ? 'modal' : (info.side ? 'transform' : null);
 	var showcase = Object.values(prideShowcaseFrames).find(item => item.version == card.version);
@@ -2066,7 +2071,7 @@ function prideFaceLayers(info, pips) {
 	}
 	// planeswalkers have a higher title bar, and other layouts another type line
 	var titleOffset = card.version.includes('planeswalker') ? -27.3/2100 : 0;
-	var pipOffset = {planeswalkerBorderless:-8, planeswalkerTallBorderless:-146, prideTokenBorderless:234, sagaPrideBorderless:593, prideExpeditionZNR:532, prideExpeditionBFZ:532, expeditionZNR:532, expeditionBFZ:532}[card.version] || 0;
+	var pipOffset = {planeswalkerBorderless:-8, planeswalkerTallBorderless:-146, prideTokenBorderless:234, sagaPrideBorderless:593, sagaNeoSamurai:593, prideExpeditionZNR:532, prideExpeditionBFZ:532, expeditionZNR:532, expeditionBFZ:532}[card.version] || 0;
 	var folder = '/img/frames/m15/prideDFC/';
 	var badgeBounds = {x:30/1500, y:76/2100 + titleOffset, width:200/1500, height:170/2100};
 	if (info.modal) {
@@ -3244,6 +3249,235 @@ function showcaseMarginLayers(pack, colors, info, pips) {
 			add(fangLetter, 'Legend Crown', fangFolder + 'crown/' + fangLetter.toLowerCase() + '.png', [], {x:0.0814, y:0.0191, width:0.838, height:0.021});
 		}
 		add(fangLetter, 'Frame', fangFolder + 'noStamp/' + fangLetter.toLowerCase() + '.png');
+	}
+	return layers;
+}
+
+
+// ============================================================================
+// SAMURAI (NEO) + 1/8TH INCH MARGIN
+// ============================================================================
+// Kamigawa's Samurai showcase frame with the 1/8th inch margin. Sagas, planeswalkers, battles, adventures,
+// prepare spells and station cards have layouts of their own; transforming and modal cards get a badge in
+// the title bar (modal ones also the bar for the other face), and Spree cards the plus.
+var neoSamuraiPacks = {normal:['NeoSamurai', 'neoSamurai'], saga:['NeoSamuraiSaga', 'sagaNeoSamurai'], planeswalker:['NeoSamuraiPlaneswalker', 'planeswalkerNeoSamurai'], battle:['NeoSamuraiBattle', 'battleNeoSamurai'], adventure:['NeoSamuraiAdventure', 'adventureNeoSamurai'], prepare:['NeoSamuraiPrepare', 'prepareNeoSamurai'], station:['NeoSamuraiStation', 'stationNeoSamurai']};
+var neoSamuraiBuildCount = 0;
+
+// Returns true when `frame` is this option and has been handled.
+function autoNeoSamuraiFrame(frame, colors) {
+	if (frame != 'NeoSamuraiMargin') {
+		return false;
+	}
+	// the layout from before may have shown another face than the one that was imported
+	var type = autoFrameImport ? autoFrameImport.type_line : card.text.type.text;
+	var kind = /\bplaneswalker\b/i.test(type) ? 'planeswalker' : (/\bbattle\b/i.test(type) ? 'battle' : getBorderlessSpecial(type) || 'normal');
+	autoNeoSamuraiBuild(frame, kind, colors);
+	return true;
+}
+
+async function autoNeoSamuraiBuild(frame, kind, colors) {
+	var build = ++ neoSamuraiBuildCount;
+	var info = getPrideFaceInfo();
+	var [pack, version] = neoSamuraiPacks[kind];
+	var importedFace = autoFrameImport;
+	var face = getBorderlessImportedFace();
+	var previousText = card.text;
+	var previousRules = card.text.rules ? card.text.rules.text : '';
+	if (card.version != version) {
+		await loadPrideFrameVersion(pack);
+		if (kind == 'planeswalker') {
+			// the first planeswalker after opening the page: its script draws once an image has loaded
+			for (var i = 0; i < 40 && !document.querySelector('#planeswalker-height-0').value; i ++) {
+				await new Promise(resolve => setTimeout(resolve, 50));
+			}
+		}
+		// an import only fills in the text boxes there are, so it is repeated for the new ones (and also when
+		// a card that was imported earlier has its abilities or defense in boxes that did not exist before)
+		var missing = kind == 'planeswalker' && !('loyalty' in previousText) || kind == 'battle' && !('defense' in previousText);
+		if (importedFace || missing && face) {
+			if (!importedFace || importedFace == scryfallCard[document.querySelector('#import-index').value]) {
+				changeCardIndex();
+			}
+			return; // it also starts a new auto frame
+		}
+		if (kind == 'saga') {
+			prideSagaFromRules(previousRules, null);
+		} else if (kind == 'adventure' || kind == 'prepare') {
+			borderlessSpellText(face, null);
+		} else if (kind == 'station' && previousRules != stationConvertedRules && fillStationText(previousRules)) {
+			stationConvertedRules = savedTextContents.rules;
+		}
+	} else if (autoFramePack != pack) {
+		await loadPrideFrameVersion(pack, false);
+	}
+	if (kind == 'battle') {
+		await neoSamuraiLandscapeMargin();
+	} else {
+		await prideEnableMargin();
+	}
+	if (build != neoSamuraiBuildCount || document.querySelector('#autoFrame').value != frame) {
+		return; // a newer update has taken over
+	}
+	// back sides have no mana cost: use the colors from the import
+	if (colors.length == 0 && info.side == 'back' && info.colors) {
+		colors = info.colors;
+	}
+	var spree = kind == 'normal' && isBorderlessSpree();
+	var pips = [];
+	if (kind == 'battle') {
+		borderlessFaceText(null);
+		if (info.reversePT && !card.text.pt2.text) {
+			card.text.pt2.text = info.reversePT;
+		}
+	} else {
+		prideFaceText(info);
+		pips = prideFacePips(info);
+		card.text.mana.width = spree ? 0.8900 : 0.9292; // the plus is at the end of the title bar
+	}
+	if (kind == 'saga') {
+		neoSamuraiSagaText(info);
+		sagaEdited(); // the margin resized the canvas the chapters are drawn on
+	} else if (kind == 'planeswalker') {
+		planeswalkerEdited();
+	} else if (kind == 'station') {
+		updateStationAuto(colors);
+	}
+
+	var frames = card.frames.filter(item => item.name.includes('Extension'));
+	prideAddExtension(frames, kind == 'battle' ? 'blackLandscape' : 'black');
+	card.frames = [];
+	document.querySelector('#frame-list').innerHTML = null;
+	card.frames = [...frames, ...neoSamuraiLayers(kind, colors, info, pips, spree)];
+	card.frames.reverse();
+	await card.frames.forEach(item => addFrame([], item));
+	card.frames.reverse();
+	drawTextBuffer();
+	drawFrames();
+}
+
+// The 1/8th inch margin for a landscape card (resetCardIrregularities also undoes the rotation)
+async function neoSamuraiLandscapeMargin() {
+	if (card.margins) {
+		return;
+	}
+	// the rotated collector info is drawn with the margin included, and enlarged with it
+	var zoom = card.bottomInfoZoom || 1;
+	var marginX = 2814 / 35;
+	var marginY = 2010 * 0.044;
+	var info = {bottomInfoTranslate:{x:card.bottomInfoTranslate.x + marginY - marginX * zoom, y:card.bottomInfoTranslate.y - marginX - marginY * zoom}, bottomInfoRotate:card.bottomInfoRotate, bottomInfoZoom:zoom};
+	await resetCardIrregularities({canvas:[2814, 2010, 1/35, 0.044], resetOthers:false});
+	Object.assign(card, info, {margins:true, landscape:true});
+	rotatePreview();
+	autoFitArt();
+	resetSetSymbol();
+	drawTextBuffer();
+	drawFrames();
+	bottomInfoEdited();
+	watermarkEdited();
+	drawNewGuidelines();
+}
+
+// The small P/T of a transforming Saga's other side, below the last chapter
+function neoSamuraiSagaText(info) {
+	var wanted = info.side == 'front';
+	if (wanted != Boolean(card.text.pt2)) {
+		var editedText = Object.keys(card.text)[selectedTextIndex];
+		var textOptions = Object.assign({}, card.text);
+		if (wanted) {
+			textOptions.pt2 = {name:'Reverse PT', text:'', x:0.1334, y:0.7960, width:0.35, height:0.0362, size:0.0291, oneLine:true, color:'#aaa', align:'right', font:'belerenbsc'};
+			savedTextContents.pt2 = info.texts.pt2;
+		} else {
+			delete textOptions.pt2;
+		}
+		loadTextOptions(textOptions);
+		var editedIndex = Object.keys(card.text).indexOf(editedText);
+		if (editedIndex > 0) {
+			document.querySelector('#text-options').children[editedIndex].click();
+		}
+	}
+	if (!wanted) {
+		return;
+	}
+	if (info.reversePT && !card.text.pt2.text) {
+		card.text.pt2.text = info.reversePT;
+	}
+	// the chapters end above it
+	var inputs = [0, 1, 2, 3].map(i => document.querySelector('#saga-height-' + i));
+	var total = inputs.reduce((sum, input) => sum + (parseInt(input.value) || 0), 0);
+	var available = Math.floor((0.7960 - card.text.ability0.y) * card.height);
+	if (card.text.pt2.text.trim() && total > available) {
+		inputs.forEach(input => input.value = Math.floor((parseInt(input.value) || 0) * available / total));
+	}
+}
+
+// Builds the frame layers, top layer first
+function neoSamuraiLayers(kind, colors, info, pips, spree) {
+	var type = card.text.type.text;
+	var folder = '/img/frames/neo/samurai/';
+	var unique = [...new Set(colors)];
+	var color = unique.length > 1 ? 'M' : unique[0] || null;
+	// artifacts and lands have title and type bars of their own, and the rules text in the card's color
+	var material = /\bland\b/i.test(type) ? 'L' : (/\bartifact\b/i.test(type) ? 'A' : null);
+	var letter = color || material || 'C';
+	var layers = [];
+	var add = (name, src, bounds, masks) => {
+		var layer = {name:name, src:src, masks:masks || []};
+		if (bounds) {
+			layer.bounds = bounds;
+		}
+		layers.push(layer);
+	};
+	var file = (part, item) => folder + part + item.toLowerCase() + '.png';
+
+	// double-faced cards
+	if (info.side || info.modal) {
+		var side = info.modal ? info.modal : info.side;
+		var label = side == 'back' ? 'Back' : 'Front';
+		// (the title bar is in another place on battles)
+		var place = kind == 'battle' ? (x, y, width, height) => ({x:(x + 128)/2100, y:(y - 36)/1500, width:width/2100, height:height/1500}) : (x, y, width, height) => ({x:x/1500, y:y/2100, width:width/1500, height:height/2100});
+		if (info.modal) {
+			add('Modal Badge (' + label + ')', '/img/frames/m15/prideDFC/modal' + label + 'White.png', place(30, 108, 200, 170));
+			if (card.text.flipSideReminder) {
+				var flipColor = getFlipsideColor();
+				add(showcaseColorNames[flipColor] + ' Flipside Bar', file('flipside/', flipColor), place(35, 1856, 680, 110));
+			}
+		} else {
+			add('Transform Icon (' + label + ')', '/img/frames/m15/transform/icons/' + showcaseTransformIcon(info), place(89, 138, 110, 110));
+			add('Transform Badge', '/img/frames/m15/prideDFC/transformWhite.png', place(30, 108, 200, 170));
+		}
+	}
+	if (kind != 'battle') {
+		layers.push(...prideFaceLayers(info, pips).top.filter(item => / Pip/.test(item.name)));
+	}
+	if (spree) {
+		add('Spree', folder + 'spree.png', {x:1344/1500, y:116/2100, width:130/1500, height:130/2100});
+	}
+	if (kind == 'planeswalker') {
+		add('Loyalty', folder + 'loyalty.png', {x:1180/1500, y:1850/2100, width:280/1500, height:220/2100});
+	} else if (kind == 'battle') {
+		add('Defense', folder + 'defense.png', {x:0.8955, y:0.8657, width:0.0785, height:0.1119});
+	} else if (kind != 'station' && card.text.pt && card.text.pt.text) { // (the station layout draws its P/T box itself)
+		add(showcaseColorNames[letter] + ' Power/Toughness', file('pt/', letter), {x:0.7634, y:0.8858, width:0.1954, height:0.0677});
+	}
+	if (/\blegendary\b/i.test(type) && kind != 'battle') {
+		add(showcaseColorNames[letter] + ' Legend Crown', file('crown/', letter), {x:0.0294, y:0.0162, width:0.942, height:0.0753});
+	}
+	if (kind == 'adventure' || kind == 'prepare') {
+		// the spell has the color of its own mana cost
+		var spellMana = card.text.mana2.text.toUpperCase();
+		var spellColors = ['W', 'U', 'B', 'R', 'G'].filter(item => spellMana.includes(item));
+		var spell = spellColors.length > 1 ? 'M' : spellColors[0] || (spellMana ? 'C' : letter);
+		add(showcaseColorNames[spell] + (kind == 'adventure' ? ' Adventure Page' : ' Prepare Spell'), file(kind + '/', spell), {x:100/1500, y:1300/2100, width:1300/1500, height:590/2100});
+	}
+	var own = kind == 'saga' || kind == 'battle' ? kind + '/' : '';
+	if (material == 'A' && !own) {
+		add('Artifact Overlay', folder + 'a.png');
+		add(showcaseColorNames[color || 'C'] + ' Frame', file('', color || 'C'));
+	} else {
+		if (material && color) {
+			add(showcaseColorNames[color] + ' Frame', file(own, color), null, [{src:folder + own + 'maskRules.png', name:'Rules & Accents'}]);
+		}
+		add(showcaseColorNames[material || letter] + ' Frame', file(own, material || letter));
 	}
 	return layers;
 }

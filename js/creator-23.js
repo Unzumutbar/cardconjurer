@@ -240,6 +240,15 @@ async function resetCardIrregularities({canvas = [getStandardWidth(), getStandar
 		card.showsFlavorBar = true;
 	}
 }
+//Landscape cards are shown on their side in the preview
+function rotatePreview() {
+	previewContext.setTransform(1, 0, 0, 1, 0, 0);
+	if (card.landscape) {
+		previewContext.translate(0, previewCanvas.height);
+		previewContext.rotate(-Math.PI / 2);
+		previewContext.scale(7/5, 5/7);
+	}
+}
 async function setBottomInfoStyle() {
 	if (document.querySelector('#enableNewCollectorStyle').checked) {
 			await loadBottomInfo({
@@ -4214,7 +4223,7 @@ function drawCard() {
 	// cutout the corners
 	cardContext.globalCompositeOperation = 'destination-out';
 	if (!card.noCorners && (card.marginX == 0 && card.marginY == 0)) {
-		var w = card.version == 'battle' ? 2100 : getStandardWidth();
+		var w = card.version.startsWith('battle') ? 2100 : getStandardWidth();
 
 		cardContext.drawImage(corner, 0, 0, scaleWidth(59/w), scaleWidth(59/w));
 		cardContext.rotate(Math.PI / 2);
@@ -4979,7 +4988,7 @@ function changeCardIndex() {
 			card.text.mana.text = flipData.front.mana || '';
 			
 			// Handle PT vs Defense based on card version
-			if (card.version === 'battle') {
+			if (card.version.startsWith('battle')) {
 				// For battles, only the defense field is unique
 				if (card.text.defense) {
 					card.text.defense.text = flipData.front.defense || '';
@@ -5010,7 +5019,7 @@ function changeCardIndex() {
 		}
 		
 		// Handle pt2 for battle and transform front faces (cards without title2/mana2)
-		if ((card.version === 'battle' || card.version.includes('transform') || card.version.includes('Transform')) && card.text?.pt2) {
+		if ((card.version.startsWith('battle') || card.version.includes('transform') || card.version.includes('Transform')) && card.text?.pt2) {
 			card.text.pt2.text = flipData.back.pt || '';
 		}
 
@@ -5311,6 +5320,8 @@ else if (card.version.includes('station') && isStationText(cardToImport.oracle_t
 				card.text['ability' + i].text = planeswalkerAbility[1].replace('(', '{i}(').replace(')', '){/i}');
 				if (card.version == 'planeswalkerTall' || card.version == 'planeswalkerCompleated') {
 					document.querySelector('#planeswalker-height-' + i).value = Math.round(scaleHeight(0.3572) / planeswalkerAbilities.length);
+				} else if (card.version == 'planeswalkerNeoSamurai') {
+					document.querySelector('#planeswalker-height-' + i).value = Math.floor(scaleHeight(0.257) / planeswalkerAbilities.length);
 				} else {
 					document.querySelector('#planeswalker-height-' + i).value = Math.round(scaleHeight(0.2915) / planeswalkerAbilities.length);
 				}
@@ -5332,7 +5343,8 @@ else if (card.version.includes('station') && isStationText(cardToImport.oracle_t
 		for (let i = 0; i < abilities.length; i++) {
 			card.text[`ability${i}`].text = abilities[i].ability.replace('(', '{i}(').replace(')', '){/i}');
 		}
-		card.text.reminder.text = `{i}${extractSagaReminderText(cardToImport.oracle_text)}{/i}`;
+		const sagaReminder = extractSagaReminderText(cardToImport.oracle_text);
+		card.text.reminder.text = sagaReminder ? `{i}${sagaReminder}{/i}` : '';
 		card.saga = {...card.saga, abilities: abilities.map(a => a.steps).concat(Array.from({ length: 4 - abilities.length}, () => 0)), count: abilities.length};
 		updateAbilityHeights()
 	} else if (card.version.toLowerCase().includes('class') && !card.version.includes('classicshifted') && typeof classCanvas !== "undefined") {
@@ -5499,6 +5511,7 @@ async function loadCard(selectedCardKey, cardData) {
 	//clear the existing card, then replace it with the new JSON
 	card = {};
 	card = loadedCard;
+	rotatePreview();
 	//if the card was loaded properly...
 	if (card) {
 		//load values from card into html inputs
