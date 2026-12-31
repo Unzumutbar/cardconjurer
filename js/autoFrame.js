@@ -1874,6 +1874,7 @@ async function prideEnableMargin() {
 	drawNewGuidelines();
 }
 var pridePrideBorderlessExtension = {name:'Pride Borderless Extension', src:'/img/frames/margins/prideBorderlessBorderExtension.png', masks:[], bounds:{x:-0.044, y:-1/35, width:1.088, height:37/35}};
+var borderlessExtensionLandscape = {name:'Borderless Extension (Landscape)', src:'/img/frames/margins/borderlessBorderExtensionLandscape.png', masks:[], bounds:{x:-1/35, y:-0.044, width:37/35, height:1.088}};
 var blackExtensionLandscape = {name:'Black Extension (Landscape)', src:'/img/frames/margins/blackBorderExtensionLandscape.png', masks:[], bounds:{x:-1/35, y:-0.044, width:37/35, height:1.088}};
 var blackExtension = {name:'Black Extension', src:'/img/frames/margins/blackBorderExtension.png', masks:[], bounds:{x:-0.044, y:-1/35, width:1.088, height:37/35}};
 var borderlessBottomBarExtension = {name:'Borderless Extension (Bottom Bar)', src:'/img/frames/margins/borderlessBottomBarExtension.png', masks:[], bounds:{x:-0.044, y:-1/35, width:1.088, height:37/35}};
@@ -1885,7 +1886,7 @@ var prideBorderedExtension = {name:'Pride Extension', src:'/img/frames/margins/p
 var prideMysticalExtension = {name:'Pride Mystical Archive Extension', src:'/img/frames/mysticalArchive/pride/margin.png', masks:[], bounds:{x:-0.044, y:-1/35, width:2186/2010, height:2974/2814}};
 var prideMysticalBorderExtension = {name:'Pride Mystical Archive Extension (Pride Border)', src:'/img/frames/mysticalArchive/pride/marginPrideBorder.png', masks:[], bounds:{x:-0.044, y:-1/35, width:2186/2010, height:2974/2814}};
 function prideAddExtension(frames, margin) {
-	var extensions = {regular:prideBorderlessExtension, pride:pridePrideBorderlessExtension, black:blackExtension, blackLandscape:blackExtensionLandscape, bottomBar:borderlessBottomBarExtension, prideBordered:prideBorderedExtension, mystical:prideMysticalExtension, mysticalPride:prideMysticalBorderExtension};
+	var extensions = {regular:prideBorderlessExtension, pride:pridePrideBorderlessExtension, black:blackExtension, blackLandscape:blackExtensionLandscape, regularLandscape:borderlessExtensionLandscape, bottomBar:borderlessBottomBarExtension, prideBordered:prideBorderedExtension, mystical:prideMysticalExtension, mysticalPride:prideMysticalBorderExtension};
 	var wanted = margin == 'none' ? null : (extensions[margin] || prideBorderlessExtension);
 	// the Mystical Archive margins depend on the card's colors and are added again when needed
 	for (var i = frames.length - 1; i >= 0; i --) {
@@ -2097,15 +2098,17 @@ function prideFaceLayers(info, pips) {
 	layers.cutout.push({name:'Badge Cutout', src:'/img/black.png', masks:[], bounds:{x:60/1500, y:78/2100 + titleOffset, width:84/1500, height:167/2100}, erase:true});
 	return layers;
 }
-// Divides the text box among the abilities there are: switching the layout keeps only their texts
-function fitPlaneswalkerAbilities(height) {
+// Divides the text box (or the part of it that is used now) among the abilities there are: switching the layout keeps only their texts
+function fitPlaneswalkerAbilities(height = [0, 1, 2, 3].reduce((sum, i) => sum + card.text['ability' + i].height, 0)) {
 	var used = [0, 1, 2, 3].map(i => Boolean(card.text['ability' + i].text.trim()));
 	var count = used.filter(Boolean).length;
 	if (!count || !document.querySelector('#planeswalker-height-0') || !card.planeswalker) {
 		return;
 	}
 	used.forEach((item, i) => document.querySelector('#planeswalker-height-' + i).value = item ? Math.floor(scaleHeight(height) / count) : 0);
+	card.planeswalker.centered = false;
 	planeswalkerEdited();
+	balancePlaneswalkerAbilities();
 }
 // Also used for the borderless planeswalker frames without Pride (the packs without "Pride" in their name)
 var planeswalkerBuildCount = 0;
@@ -2557,7 +2560,7 @@ function showcasePlainLayers(style, colors, layers) {
 // ============================================================================
 // Borderless (Alt) and Borderless with the 1/8th inch margin and the Borderless Extension.
 // Tokens and emblems get the borderless token frame with the short text box.
-// Planeswalkers get the borderless planeswalker frame (the tall one if they have four abilities).
+// Battles get a borderless battle frame, and planeswalkers the borderless planeswalker frame (the tall one if they have four abilities).
 // With Borderless (Alt), Sagas, Adventures and creatures with a prepare spell get their own borderless layouts,
 // transforming cards get the frames with the transform icon, and Spree cards the one with the plus.
 // Cards with station abilities get the borderless station layout.
@@ -2577,6 +2580,11 @@ function autoBorderlessMarginFrame(frame, colors) {
 	}
 	var alt = frame == 'BorderlessMargin';
 	var type = card.text.type.text;
+	if (/\bbattle\b/i.test(autoFrameImport ? autoFrameImport.type_line : type)) {
+		planeswalkerBuildCount ++; // cancels a build that is still running
+		autoBorderlessBattleBuild(frame, colors);
+		return true;
+	}
 	if (/\bplaneswalker\b/i.test(type)) {
 		borderlessMarginBuildCount ++; // cancels a build that is still running
 		var abilities = autoFrameImport ? (autoFrameImport.oracle_text || '').split('\n').length : 0;
@@ -2600,6 +2608,59 @@ function autoBorderlessMarginFrame(frame, colors) {
 	}
 	autoBorderlessMarginBuild(colors, card.text.mana.text, type, alt, token, pack, special, faceInfo, spree);
 	return true;
+}
+
+// Battles: the landscape layout with the art up to the edges
+async function autoBorderlessBattleBuild(frame, colors) {
+	var build = ++ borderlessMarginBuildCount;
+	var importedFace = autoFrameImport;
+	var previousText = card.text;
+	if (card.version != 'battleBorderless') {
+		await loadPrideFrameVersion('BattleBorderless');
+		// an import only fills in the text boxes there are, so it is repeated for the new ones
+		var face = getBorderlessImportedFace();
+		if (importedFace || !('defense' in previousText) && face) {
+			if (!importedFace || importedFace == scryfallCard[document.querySelector('#import-index').value]) {
+				changeCardIndex();
+			}
+			return; // it also starts a new auto frame
+		}
+	} else if (autoFramePack != 'BattleBorderless') {
+		await loadPrideFrameVersion('BattleBorderless', false);
+	}
+	if (!card.margins) {
+		card.artBounds = {x:150/2100, y:-0.044, width:1950/2100 + 1/35, height:1.088}; // the margin has art, too
+		await neoSamuraiLandscapeMargin();
+	}
+	if (build != borderlessMarginBuildCount || document.querySelector('#autoFrame').value != frame) {
+		return; // a newer update has taken over
+	}
+	var info = getTransformInfo();
+	if (info.reversePT && !card.text.pt2.text) {
+		card.text.pt2.text = info.reversePT;
+	}
+
+	var properties = cardFrameProperties(colors, card.text.mana.text, card.text.type.text, '', 'Borderless');
+	var letterOf = value => value.toUpperCase() == 'ML' ? 'M' : value.toUpperCase()[0];
+	var pinline = {src:'/img/frames/m15/battle/maskPinline.png', name:'Pinline'};
+	var layer = (letter, masks) => ({name:showcaseColorNames[letter] + ' Frame', src:'/img/frames/m15/borderless/battle/' + letter.toLowerCase() + '.png', masks:masks});
+	var letter = letterOf(properties.typeTitle);
+	var frames = card.frames.filter(item => item.name.includes('Extension'));
+	prideAddExtension(frames, 'regularLandscape');
+	if (properties.pinlineRight) {
+		frames.push(layer(letterOf(properties.pinlineRight), [pinline, {src:'/img/frames/m15/battle/maskRightHalf.png', name:'Right Half'}]));
+	}
+	if (letterOf(properties.pinline) != letter) {
+		frames.push(layer(letterOf(properties.pinline), [pinline]));
+	}
+	frames.push(layer(letter, []));
+	card.frames = [];
+	document.querySelector('#frame-list').innerHTML = null;
+	card.frames = frames.reverse();
+	await card.frames.forEach(item => addFrame([], item));
+	card.frames.reverse();
+	drawTextBuffer();
+	drawFrames();
 }
 
 // The imported face this card was made from (both faces of a card count), or null

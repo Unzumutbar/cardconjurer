@@ -189,7 +189,7 @@ function planeswalkerEdited() {
 	for (var i = 0; i < card.planeswalker.count; i ++) {
 		var planeswalkerIconValue = card.planeswalker.abilities[i];
 		var planeswalkerPlacement = scaleY(planeswalkerAbilityLayout[planeswalkerTall][card.planeswalker.count - 1][i] + card.planeswalker.abilityAdjust[i])
-		if (card.version == 'planeswalkerNeoSamurai') {
+		if (card.version == 'planeswalkerNeoSamurai' || card.planeswalker.centered) {
 			// next to the middle of the ability
 			planeswalkerPlacement = scaleY(card.text['ability' + i].y + card.text['ability' + i].height / 2 - 0.0086 + card.planeswalker.abilityAdjust[i]);
 		}

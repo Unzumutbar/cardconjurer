@@ -81,6 +81,7 @@ loadFramePacks([
 	{name:'Borderless', value:'GenericShowcase'},
 	{name:'Borderless (Alt)', value:'Borderless'},
 	{name:'Saga (Borderless (Alt))', value:'SagaBorderless'},
+	{name:'Battle (Borderless (Alt))', value:'BattleBorderless'},
 	{name:'Transforming Saga: Front (Borderless (Alt))', value:'SagaBorderlessDFC'},
 	{name:'Adventure (Borderless (Alt))', value:'AdventureBorderless'},
 	{name:'Prepare (Borderless (Alt))', value:'PrepareBorderless'},

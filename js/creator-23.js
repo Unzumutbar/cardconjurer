@@ -1284,13 +1284,89 @@ function autoFrameBuffer() {
 	clearTimeout(autoFrameTimer);
 	autoFrameTimer = setTimeout(autoFrame, 500);
 }
+//With "Same font size for all planeswalker abilities": the largest size at which every ability fits its box
+async function getSharedAbilitySize() {
+	if (!card.version.includes('planeswalker') || !document.querySelector('#planeswalkerSameSize').checked) {
+		return Infinity;
+	}
+	const abilities = Object.keys(card.text).filter(key => /^ability\d$/.test(key) && card.text[key].text.trim() && card.text[key].height > 0).map(key => card.text[key]);
+	var size = Infinity;
+	//a smaller size can move the line breaks, so it's checked again until nothing has to shrink any further
+	for (var changed = true; changed;) {
+		changed = false;
+		for (const ability of abilities) {
+			const fitting = await writeText(ability, textContext, size);
+			changed = changed || size != Infinity && fitting < size;
+			size = Math.min(size, fitting);
+		}
+	}
+	textContext.clearRect(0, 0, textCanvas.width, textCanvas.height);
+	prePTContext.clearRect(0, 0, prePTCanvas.width, prePTCanvas.height);
+	return size;
+}
+//Divides the planeswalker's text box so that the shared size can be as large as possible: long abilities get more room than short ones
+async function balancePlaneswalkerAbilities() {
+	const texts = card.text;
+	await document.fonts.ready;
+	if (card.text != texts || !card.version.includes('planeswalker') || !document.querySelector('#planeswalkerSameSize').checked) {
+		return;
+	}
+	const inputs = [0, 1, 2, 3].map(i => document.querySelector('#planeswalker-height-' + i));
+	const total = inputs.reduce((sum, input) => sum + (parseInt(input.value) || 0), 0);
+	const used = [0, 1, 2, 3].filter(i => texts['ability' + i].text.trim() && parseInt(inputs[i].value) > 0);
+	if (!used.length || !total) {
+		return;
+	}
+	const bottom = texts.ability0.y + total / card.height;
+	const getHeights = size => used.map((i, index) => {
+		const ability = Object.assign({}, texts['ability' + i], {y:0, height:total / card.height});
+		if (writeText(ability, lineMeasureContext, size) < size) {
+			return Infinity;
+		}
+		var height = writtenTextHeight;
+		if (index == used.length - 1) {
+			//the last one may have to flow around the loyalty shield
+			for (var tries = 0; tries < 4; tries ++) {
+				if (writeText(Object.assign(ability, {y:bottom - height / card.height, height:height / card.height}), textContext, size) == size) {break;}
+				height += size / 2;
+			}
+		}
+		//room for the loyalty cost, and some space between the abilities
+		const minimum = document.querySelector('#planeswalker-cost-' + i).value ? Math.min(scaleHeight(0.07), total / used.length) : 0;
+		return Math.max(height + size * 0.35, minimum);
+	});
+	const getSum = heights => heights.reduce((sum, height) => sum + height, 0);
+	var size = scaleHeight(texts.ability0.size);
+	var heights = getHeights(size);
+	while (size > 20 && getSum(heights) > total) {
+		size -= 1;
+		heights = getHeights(size);
+	}
+	const spare = (total - getSum(heights)) / used.length;
+	inputs.forEach(input => input.value = 0);
+	used.forEach((i, index) => inputs[i].value = Math.floor(heights[index] + spare));
+	card.planeswalker.centered = true; //the loyalty costs move along
+	planeswalkerEdited();
+}
+function setPlaneswalkerSameSize(checked) {
+	localStorage.setItem('planeswalkerSameSize', checked);
+	if (card.version.includes('planeswalker') && card.planeswalker) {
+		if (checked) {
+			balancePlaneswalkerAbilities();
+		} else {
+			fitPlaneswalkerAbilities();
+		}
+	}
+	drawTextBuffer();
+}
 async function drawText() {
 	textContext.clearRect(0, 0, textCanvas.width, textCanvas.height);
 	prePTContext.clearRect(0, 0, prePTCanvas.width, prePTCanvas.height);
 	drawTextBetweenFrames = false;
 	writtenPTFrameAreas = JSON.stringify(getPTFrameAreas());
+	const abilitySize = await getSharedAbilitySize();
 	for (var textObject of Object.entries(card.text)) {
-		await writeText(textObject[1], textContext);
+		await writeText(textObject[1], textContext, /^ability\d$/.test(textObject[0]) ? abilitySize : Infinity);
 		continue;
 	}
 	if (drawTextBetweenFrames || redrawFrames) {
@@ -1391,6 +1467,9 @@ function getTextObstacles(textObject) {
 		const halfHeight = (item.size || 0.038) / 2;
 		areas.push({left:left, right:left + width, top:center - halfHeight, bottom:center + halfHeight});
 	});
+	if (card.version == 'battleBorderless') {
+		areas.push({left:1885/2100, right:2045/2100, top:1300/1500, bottom:1466/1500}); //the defense symbol
+	}
 	const boxX = textObject.x || 0;
 	const boxY = textObject.y || 0;
 	const boxWidth = textObject.width || 1;
@@ -1563,14 +1642,17 @@ function drawRubyHorizontal(base, annotation, ctx, paragraphCtx, lineCanvas, ann
 	ctx.fillText(base, state.currentX + opts.canvasMargin + baseOffsetX, baseY);
 	state.currentX += totalWidth;
 }
-function writeText(textObject, targetContext) {
+var writtenTextHeight = 0; //of the last text, without the space around it
+const lineMeasureContext = document.createElement('canvas').getContext('2d'); //for texts that are only measured
+//Returns the text size that was used
+function writeText(textObject, targetContext, maximumSize = Infinity) {
 	manaSymbolsToRender = [];
 	//Most bits of info about text loaded, with defaults when needed
 	var textX = scaleX(textObject.x) || scaleX(0);
 	var textY = scaleY(textObject.y) || scaleY(0);
 	var textWidth = scaleWidth(textObject.width) || scaleWidth(1);
 	var textHeight = scaleHeight(textObject.height) || scaleHeight(1);
-	var startingTextSize = scaleHeight(textObject.size) || scaleHeight(0.038);
+	var startingTextSize = Math.min(scaleHeight(textObject.size) || scaleHeight(0.038), maximumSize);
 	var textFontHeightRatio = 0.7;
 	var textBounded = textObject.bounded || true;
 	var textOneLine = textObject.oneLine || false;
@@ -2525,9 +2607,11 @@ function writeText(textObject, targetContext) {
 					trueTargetContext.drawImage(paragraphCanvas, textX - canvasMargin + ptShift[0] + permaShift[0] + finalHorizontalAdjust, textY - canvasMargin + verticalAdjust + ptShift[1] + permaShift[1]);
 				}
 				drawingText = false;
+				writtenTextHeight = currentY;
 			}
 		}
 	}
+	return startingTextSize;
 }
 
 CanvasRenderingContext2D.prototype.fillTextArc = function(text, x, y, radius, startRotation, distance = 0, outlineWidth = 0) {
@@ -5401,7 +5485,9 @@ else if (card.version.includes('station') && isStationText(cardToImport.oracle_t
 				document.querySelector('#planeswalker-height-' + i).value = 0;
 			}
 		}
+		card.planeswalker.centered = false;
 		planeswalkerEdited();
+		balancePlaneswalkerAbilities();
 	} else if (card.version.includes('saga')) {
 		if (card.text.rules2) {
 			const combinedText = [cardToImport.flavor_text, ...(cardToImport.keywords || [])]
@@ -6159,6 +6245,7 @@ if (!localStorage.getItem('enableImportCollectorInfo')) {
 	document.querySelector('#enableImportCollectorInfo').checked = (localStorage.getItem('enableImportCollectorInfo') == 'true');
 }
 document.querySelector('#downloadPrintName').checked = localStorage.getItem('downloadPrintName') == 'true';
+document.querySelector('#planeswalkerSameSize').checked = localStorage.getItem('planeswalkerSameSize') == 'true';
 if (!localStorage.getItem('enableNewCollectorStyle')) {
 	localStorage.setItem('enableNewCollectorStyle', 'false');
 } else {
