@@ -5915,6 +5915,9 @@ async function imageLocal(event, destination, otherParams) {
 	}
 	await reader.readAsDataURL(event.target.files[0]);
 }
+//Browsers may keep using old copies of the scripts after an update. Raise this number, and the ones in creator/index.html,
+//index.html and globalHTML/header.html, when scripts or styles change
+var scriptVersion = 24;
 function loadScript(scriptPath) {
 	return new Promise((resolve, reject) => {
 	var script = document.createElement('script');
@@ -5924,7 +5927,7 @@ function loadScript(scriptPath) {
 		notify('A script failed to load, likely due to an update. Please reload your page. Sorry for the inconvenience.');
 		reject();
 	}
-	script.setAttribute('src', scriptPath);
+	script.setAttribute('src', scriptPath + (scriptPath.startsWith('/') ? '?v=' + scriptVersion : ''));
 	document.querySelectorAll('head')[0].appendChild(script);
 	});
 }

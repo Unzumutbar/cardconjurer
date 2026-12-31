@@ -494,6 +494,8 @@ function getFrameLetterConfig(frameType) {
 				if (letter.includes('L') && letter.length > 1) {
 					return letter[0];
 				}
+				// There is no vehicle frame, only a vehicle P/T box
+				if (letter === 'V' && mask !== 'PT') return 'A';
 				return letter;
 			}
 		},
@@ -1643,6 +1645,10 @@ function autoFrame() {
 	pendingImportFace = null;
 	var frame = document.querySelector('#autoFrame').value;
 	if (frame == 'false') { autoFramePack = null; return; }
+	// cancels builds that are still running, since the card may need a different kind of frame now
+	planeswalkerBuildCount ++;
+	borderlessMarginBuildCount ++;
+	showcaseBuildCount ++;
 
 	var colors = [];
 	
@@ -1828,7 +1834,7 @@ function loadPrideFrameVersion(pack, runVersion = true) {
 	localStorage.setItem('autoLoadFrameVersion', 'false');
 	return new Promise(resolve => {
 		var script = document.createElement('script');
-		script.src = '/js/frames/pack' + pack + '.js';
+		script.src = '/js/frames/pack' + pack + '.js?v=' + scriptVersion;
 		script.onload = async () => {
 			localStorage.setItem('autoLoadFrameVersion', autoLoad);
 			if (runVersion) {
@@ -2367,19 +2373,16 @@ function autoPrideShowcaseFrame(frame, colors) {
 	}
 	var type = card.text.type.text;
 	if (prideShowcaseFrames[match[1]].plain) {
-		// like the other showcase options: planeswalkers and battles stay as they are
-		if (!/planeswalker|battle/i.test(type)) {
+		if (!autoShowcaseBorderlessFrame(colors)) {
 			autoPrideShowcaseBuild(frame, match[1], false, colors);
 		}
 		return true;
 	}
-	if (/planeswalker/i.test(type) || /\bsaga\b/i.test(type) && !/\bcreature\b/i.test(type)) {
+	if (/planeswalker|battle/i.test(type) || /\bsaga\b/i.test(type) && !/\bcreature\b/i.test(type)) {
 		// these frames have no such layouts: use the Pride borderless ones
 		return autoPrideFrame('PrideBorderlessAltColorTitle' + match[2], colors);
 	}
-	if (!/battle/i.test(type)) {
-		autoPrideShowcaseBuild(frame, match[1], match[2] == 'PrideBorder', colors);
-	}
+	autoPrideShowcaseBuild(frame, match[1], match[2] == 'PrideBorder', colors);
 	return true;
 }
 
@@ -2582,7 +2585,7 @@ function autoBorderlessMarginFrame(frame, colors) {
 	var type = card.text.type.text;
 	if (/\bbattle\b/i.test(autoFrameImport ? autoFrameImport.type_line : type)) {
 		planeswalkerBuildCount ++; // cancels a build that is still running
-		autoBorderlessBattleBuild(frame, colors);
+		autoBorderlessBattleBuild(colors);
 		return true;
 	}
 	if (/\bplaneswalker\b/i.test(type)) {
@@ -2610,9 +2613,30 @@ function autoBorderlessMarginFrame(frame, colors) {
 	return true;
 }
 
+// The white frame of Borderless is too bright for the white text of the others. A text box that is only half white
+// keeps the white text, with a dark outline. Colors chosen by hand are kept.
+function borderlessTextColors(frames) {
+	['title', 'type', 'rules'].forEach(key => {
+		var textObject = card.text[key];
+		if (!textObject || ![undefined, 'white', textObject.autoColor].includes(textObject.color)) {
+			return;
+		}
+		var letters = frames.filter(item => (item.masks || []).some(mask => mask.name.toLowerCase() == key)).map(item => (item.src.match(/(?:FrameW|\/w)\.png$/) ? 'W' : ''));
+		var white = letters.filter(letter => letter == 'W').length;
+		textObject.color = textObject.autoColor = white && white == letters.length ? 'black' : 'white';
+		var outline = white && white < letters.length;
+		if (outline || textObject.autoOutline) {
+			textObject.outlineWidth = outline ? 0.0025 : 0;
+			textObject.autoOutline = Boolean(outline);
+		}
+	});
+	drawTextBuffer();
+}
+
 // Battles: the landscape layout with the art up to the edges
-async function autoBorderlessBattleBuild(frame, colors) {
+async function autoBorderlessBattleBuild(colors) {
 	var build = ++ borderlessMarginBuildCount;
+	var frame = document.querySelector('#autoFrame').value;
 	var importedFace = autoFrameImport;
 	var previousText = card.text;
 	if (card.version != 'battleBorderless') {
@@ -2948,6 +2972,9 @@ async function autoBorderlessMarginBuild(colors, mana_cost, type_line, alt, toke
 	if (card.text.pt && type_line.includes('Vehicle') && !card.text.pt.text.includes('fff')) {
 		card.text.pt.text = '{fontcolor#fff}' + card.text.pt.text;
 	}
+	if (!alt) {
+		borderlessTextColors(newFrames);
+	}
 
 	var frames = card.frames.filter(frame => frame.name.includes('Extension'));
 	prideAddExtension(frames, 'regular');
@@ -2977,13 +3004,18 @@ var showcaseMarginFrames = {
 var showcaseColorNames = {W:'White', U:'Blue', B:'Black', R:'Red', G:'Green', M:'Multicolored', A:'Artifact', L:'Land', C:'Colorless'};
 var showcaseBuildCount = 0;
 
+// The showcase frames have no planeswalker or battle layout, so such cards get the Borderless (Alt) frames.
+// Returns true if the card is one of them.
+function autoShowcaseBorderlessFrame(colors) {
+	return /\b(planeswalker|battle)\b/i.test(autoFrameImport ? autoFrameImport.type_line : card.text.type.text) && autoBorderlessMarginFrame('BorderlessMargin', colors);
+}
+
 // Returns true when `frame` is one of these options and has been handled.
 function autoShowcaseMarginFrame(frame, colors) {
 	if (!(frame in showcaseMarginFrames)) {
 		return false;
 	}
-	// these frames have no planeswalker or battle layout: leave such cards as they are
-	if (!/planeswalker|battle/i.test(card.text.type.text)) {
+	if (!autoShowcaseBorderlessFrame(colors)) {
 		autoShowcaseMarginBuild(frame, colors);
 	}
 	return true;

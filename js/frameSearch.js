@@ -132,6 +132,7 @@ const frameNames = new Map ([
 	['Adventure (Borderless (Alt))', 'AdventureBorderless'],
 	['Prepare (Borderless (Alt))', 'PrepareBorderless'],
 	['Spree (Borderless (Alt))', 'SpreeBorderless'],
+	['Battle (Borderless (Alt))', 'BattleBorderless'],
 	['Fullart', 'M15ClearTextboxes'],
 	['Nickname ("Godzilla")', 'M15Nickname'],
 	['Extended Art (Regular)', 'M15BoxTopper'],
