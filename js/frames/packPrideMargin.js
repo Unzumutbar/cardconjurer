@@ -12,6 +12,6 @@ availableFrames = [
 //disables/enables the "Load Frame Version" button
 document.querySelector('#loadFrameVersion').disabled = false;
 //defines process for loading this version, if applicable
-document.querySelector('#loadFrameVersion').onclick = loadMarginVersion;
+document.querySelector('#loadFrameVersion').onclick = prideEnableMargin; //also works when this was opened from the frame search
 //loads available frames
 loadFramePack();
