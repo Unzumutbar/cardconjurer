@@ -5923,7 +5923,7 @@ async function imageLocal(event, destination, otherParams) {
 }
 //Browsers may keep using old copies of the scripts after an update. Raise this number, and the ones in creator/index.html,
 //index.html and globalHTML/header.html, when scripts or styles change
-var scriptVersion = 26;
+var scriptVersion = 27;
 function loadScript(scriptPath) {
 	return new Promise((resolve, reject) => {
 	var script = document.createElement('script');

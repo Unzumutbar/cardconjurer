@@ -70,7 +70,8 @@ loadFramePacks([
 	{name:'StoneCutter MDFC Addons', value:'StoneCutterDeluxeDFC'},
 	{name:'StoneCutter Transform Addons', value:'StoneCutterDeluxeTransformAddons'},
 
-	{name:'Showcase Frame Varients', value:'disabled'},
+	{name:'Showcase Frame Variants', value:'disabled'},
+	{name:'Oil Slick Basic (ONE)', value:'OilSlickBasics'},
 	{name:'Short Neon (NEO)', value:'NEONeonShort'},
 	{name:'Colored Golden Age (SNC)', value:'SNCGildedColored'},
 	{name:'Textless Golden Age (SNC)', value:'SNCGildedTextless'},

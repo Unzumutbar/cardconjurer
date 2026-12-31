@@ -313,6 +313,7 @@ const frameNames = new Map ([
 	['StoneCutter Case', 'StoneCutterDeluxeCase'],
 	['StoneCutter MDFC Addons', 'StoneCutterDeluxeDFC'],
 	['StoneCutter Transform Addons', 'StoneCutterDeluxeTransformAddons'],
+	['Oil Slick Basic (ONE)', 'OilSlickBasics'],
 	['Short Neon (NEO)', 'NEONeonShort'],
 	['Colored Golden Age (SNC)', 'SNCGildedColored'],
 	['Textless Golden Age (SNC)', 'SNCGildedTextless'],
