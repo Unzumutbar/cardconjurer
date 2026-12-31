@@ -830,6 +830,10 @@
 							<textarea id='batch-list' class='input margin-bottom' onchange='rememberBatchList();' placeholder='One card per line, for example: Orzhov Advokist [C16] {3} (Jason A. Engle)' aria-label='Cards to import'></textarea>
 							<h5 class='padding input-description'>Frame (also sets "Automatically update frame")</h5>
 							<select id='batch-frame' class='input margin-bottom' aria-label='Frame for these cards'></select>
+							<label class='checkbox-container input margin-bottom'>Add a 1/8th inch margin
+								<input id='batch-margin' type='checkbox'>
+								<span class='checkmark'></span>
+							</label>
 							<button id='batch-start' class='input' onclick='startBatch();'>Start</button>
 						</div>
 						<div class='readable-background margin-bottom padding'>
@@ -898,10 +902,9 @@
 							<option value="M15ExtendedArtShort">Extended Art (Shorter Textbox)</option>
 							<option value="UB">Universes Beyond</option>
 							<option value="Etched">Etched</option>
+							<option value="GenericShowcase">Borderless</option>
 							<option value="Borderless">Borderless (Alt)</option>
 							<option value="BorderlessUB">Borderless (Alt) (Universes Beyond)</option>
-							<option value="GenericShowcaseMargin">Borderless + 1/8th Inch Margin</option>
-							<option value="BorderlessMargin">Borderless (Alt) + 1/8th Inch Margin</option>
 							<option value="Praetors">Phyrexian</option>
 							<option value="8th">Eighth Edition</option>
 							<option value="Seventh">Seventh Edition</option>
@@ -909,14 +912,14 @@
 							<option disabled>Showcase frames</option>
 							<option value="JapanShowcase">Japan Showcase</option>
 							<option value="Vault">Vault (BIG)</option>
-							<option value="EternalNightMargin">Eternal Night (MID) + 1/8th Inch Margin</option>
-							<option value="OilSlickMargin">Oil Slick (ONE) + 1/8th Inch Margin</option>
-							<option value="DoubleFeatureMargin">Double Feature (DBL) + 1/8th Inch Margin</option>
-							<option value="NeoSamuraiMargin">Samurai (NEO) + 1/8th Inch Margin</option>
-							<option value="FangMargin">Fang (VOW) + 1/8th Inch Margin</option>
-							<option value="ExpeditionZNRMargin">ZNR Expeditions (2020) + 1/8th Inch Margin</option>
-							<option value="ExpeditionBFZMargin">BFZ Expeditions (2015) + 1/8th Inch Margin</option>
-							<option value="MysticalArchiveMargin">Mystical Archive (STA) + 1/8th Inch Margin</option>
+							<option value="EternalNight">Eternal Night (MID)</option>
+							<option value="OilSlick">Oil Slick (ONE)</option>
+							<option value="DoubleFeature">Double Feature (DBL)</option>
+							<option value="NeoSamurai">Samurai (NEO)</option>
+							<option value="Fang">Fang (VOW)</option>
+							<option value="ExpeditionZNR">ZNR Expeditions (2020)</option>
+							<option value="ExpeditionBFZ">BFZ Expeditions (2015)</option>
+							<option value="MysticalArchive">Mystical Archive (STA)</option>
 							
 							<option disabled>Alternative Layouts</option>
 							<option value="Adventure">Adventure</option>
@@ -934,15 +937,15 @@
 							<option value="M15EighthUB">M15-Eighth Universes Beyond</option>
 
 							<option disabled>Pride frames</option>
-							<option value="PrideBorderlessColorTitleMargin">Pride Borderless (Colored Title) + 1/8th Inch Margin</option>
-							<option value="PrideBorderlessAltColorTitleMargin">Pride Borderless (Alt) (Colored Title) + 1/8th Inch Margin</option>
-							<option value="PrideBorderlessAltColorTitlePrideBorder">Pride Borderless (Alt) (Colored Title) + Pride Border + Pride Margin</option>
-							<option value="PrideExpeditionZNRMargin">Pride ZNR Expeditions (2020) (Colored Title) + 1/8th Inch Margin</option>
-							<option value="PrideExpeditionZNRPrideBorder">Pride ZNR Expeditions (2020) (Colored Title) + Pride Border + Pride Margin</option>
-							<option value="PrideExpeditionBFZMargin">Pride BFZ Expeditions (2015) (Colored Title) + 1/8th Inch Margin</option>
-							<option value="PrideExpeditionBFZPrideBorder">Pride BFZ Expeditions (2015) (Colored Title) + Pride Border + Pride Margin</option>
-							<option value="PrideMysticalArchiveMargin">Pride Mystical Archive (STA) (Colored Title) + 1/8th Inch Margin</option>
-							<option value="PrideMysticalArchivePrideBorder">Pride Mystical Archive (STA) (Colored Title) + Pride Border + Pride Margin</option>
+							<option value="PrideBorderlessColorTitle">Pride Borderless (Colored Title)</option>
+							<option value="PrideBorderlessAltColorTitle">Pride Borderless (Alt) (Colored Title)</option>
+							<option value="PrideBorderlessAltColorTitlePrideBorder">Pride Borderless (Alt) (Colored Title) + Pride Border</option>
+							<option value="PrideExpeditionZNR">Pride ZNR Expeditions (2020) (Colored Title)</option>
+							<option value="PrideExpeditionZNRPrideBorder">Pride ZNR Expeditions (2020) (Colored Title) + Pride Border</option>
+							<option value="PrideExpeditionBFZ">Pride BFZ Expeditions (2015) (Colored Title)</option>
+							<option value="PrideExpeditionBFZPrideBorder">Pride BFZ Expeditions (2015) (Colored Title) + Pride Border</option>
+							<option value="PrideMysticalArchive">Pride Mystical Archive (STA) (Colored Title)</option>
+							<option value="PrideMysticalArchivePrideBorder">Pride Mystical Archive (STA) (Colored Title) + Pride Border</option>
 						</select>
 
 						
@@ -950,6 +953,10 @@
 						<button class='input' onclick='autoFrame("UB");'>Universes Beyond</button> -->
 					</div>
 					<div class='padding input-grid'>
+						<label class='checkbox-container input' title='For printing. Works with every frame in the list'>Add a 1/8th inch margin
+							<input id='autoFrameMargin' type='checkbox' onchange='setAutoFrameMargin();'>
+							<span class='checkmark'></span>
+						</label>
 						<label class='checkbox-container input'>Use Nyx frame for all Enchantments (where applicable)
 							<input id='autoframe-always-nyx' type='checkbox' onchange='setAutoframeNyx(this.checked);'>
 							<span class='checkmark'></span>
@@ -1153,9 +1160,9 @@
 	-->
 
 	</div>
-	<script defer src='/js/autoFrame.js?v=25'></script>
-	<script defer src='/js/cardStorage.js?v=25'></script>
-	<script defer src='/js/creator-23.js?v=25'></script>
-	<script defer src='/js/batch.js?v=25'></script>
-	<script defer src='/js/frameSearch.js?v=25'></script>
+	<script defer src='/js/autoFrame.js?v=26'></script>
+	<script defer src='/js/cardStorage.js?v=26'></script>
+	<script defer src='/js/creator-23.js?v=26'></script>
+	<script defer src='/js/batch.js?v=26'></script>
+	<script defer src='/js/frameSearch.js?v=26'></script>
 <!-- END OF CONTENT -->

@@ -5,7 +5,8 @@ This repository is for the purpose of making the application usable on your loca
 ## What this fork adds
 This is a fork of [joshbirnholz/cardconjurer](https://github.com/joshbirnholz/cardconjurer) with more frames and tools:
 
-**Automatic frames with a 1/8th inch margin** (choose one under "Automatically update frame", below the tabs)
+**Automatic frames** (choose one under "Automatically update frame", below the tabs)
+- "Add a 1/8th inch margin" adds a margin for printing to every frame in that list, and removes it again
 - Borderless and Borderless (Alt). Borderless (Alt) has its own layouts for Sagas, planeswalkers, battles, Adventures, Prepare, Spree, Station, transforming cards, tokens and emblems.
 - Samurai (NEO), with layouts for Sagas, planeswalkers, battles, Adventures, Prepare and Station
 - Oil Slick (ONE), with layouts for Sagas, Classes and modal double-faced cards

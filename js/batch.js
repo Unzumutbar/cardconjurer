@@ -21,7 +21,7 @@ function showBatchStatus(text, canSave, canSkip) {
 function showBatchBar(visible) {
 	document.querySelector('#batch-bar').classList.toggle('hidden', !visible);
 	document.querySelectorAll('.download-footer > .download').forEach(element => element.classList.toggle('hidden', visible));
-	['#batch-list', '#batch-frame', '#batch-start'].forEach(id => {document.querySelector(id).disabled = visible;});
+	['#batch-list', '#batch-frame', '#batch-margin', '#batch-start'].forEach(id => {document.querySelector(id).disabled = visible;});
 }
 function openCreatorTab(name) {
 	Array.from(document.querySelectorAll('#creator-menu-tabs > h3')).find(tab => tab.getAttribute('onclick').includes(`"${name}"`)).click();
@@ -34,6 +34,9 @@ function startBatch() {
 		notify('Enter at least one card, each on its own line.', 5);
 		return;
 	}
+	const margin = document.querySelector('#batch-margin').checked;
+	document.querySelector('#autoFrameMargin').checked = margin;
+	localStorage.setItem('autoFrameMargin', margin);
 	const frame = document.querySelector('#batch-frame').value;
 	if (document.querySelector('#autoFrame').value != frame) {
 		document.querySelector('#autoFrame').value = frame;
@@ -152,4 +155,5 @@ async function saveBatchCard() {
 
 document.querySelector('#batch-frame').innerHTML = document.querySelector('#autoFrame').innerHTML;
 document.querySelector('#batch-frame').value = document.querySelector('#autoFrame').value;
+document.querySelector('#batch-margin').checked = document.querySelector('#autoFrameMargin').checked;
 document.querySelector('#batch-list').value = localStorage.getItem('batchList') || '';

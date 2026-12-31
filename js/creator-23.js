@@ -207,6 +207,7 @@ var loadedVersions = [];
 async function resetCardIrregularities({canvas = [getStandardWidth(), getStandardHeight(), 0, 0], resetOthers = true} = {}) {
 	//misc details
 	card.margins = false;
+	delete card.autoMarginUndo;
 	card.bottomInfoTranslate = {x:0, y:0};
 	card.bottomInfoRotate = 0;
 	card.bottomInfoZoom = 1;
@@ -4185,6 +4186,11 @@ function setAutoFrame() {
 
 	autoFrame();
 }
+function setAutoFrameMargin() {
+	localStorage.setItem('autoFrameMargin', document.querySelector('#autoFrameMargin').checked);
+	document.querySelector('#batch-margin').checked = document.querySelector('#autoFrameMargin').checked;
+	autoFrame();
+}
 function setAutofit() {
 	localStorage.setItem('autoFit', document.querySelector('#art-update-autofit').checked);
 }
@@ -5917,7 +5923,7 @@ async function imageLocal(event, destination, otherParams) {
 }
 //Browsers may keep using old copies of the scripts after an update. Raise this number, and the ones in creator/index.html,
 //index.html and globalHTML/header.html, when scripts or styles change
-var scriptVersion = 25;
+var scriptVersion = 26;
 function loadScript(scriptPath) {
 	return new Promise((resolve, reject) => {
 	var script = document.createElement('script');
@@ -6259,6 +6265,12 @@ if (!localStorage.getItem('enableCollectorInfo')) {
 } else {
 	document.querySelector('#enableCollectorInfo').checked = (localStorage.getItem('enableCollectorInfo') == 'true');
 }
+//The margin used to be part of some options
+if (/Margin$|^Pride\w+PrideBorder$/.test(localStorage.getItem('autoFrame')) && localStorage.getItem('autoFrameMargin') === null) {
+	localStorage.setItem('autoFrameMargin', 'true');
+	localStorage.setItem('autoFrame', localStorage.getItem('autoFrame').replace(/Margin$/, ''));
+}
+document.querySelector('#autoFrameMargin').checked = localStorage.getItem('autoFrameMargin') == 'true';
 if (!localStorage.getItem('autoFrame')) {
 	localStorage.setItem('autoFrame', 'false');
 } else {

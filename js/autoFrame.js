@@ -1301,7 +1301,9 @@ function buildAutoFrames(frameType, colors, mana_cost, type_line, power, mana2Te
 	// Japan Showcase PT boxes use the second color instead of multicolor for 2-color cards
 	if (frameType === 'JapanShowcase' && colors.length === 2) {
 		// Use second color for PT box
-		properties.pt = colors[1];
+		if (properties.pt) {
+			properties.pt = colors[1];
+		}
 	}
 
 	// ----------------------------------------------------------------
@@ -1606,6 +1608,8 @@ async function autoFrameUnified(frameType, colors, mana_cost, type_line, power) 
 
 	// Preserve existing extension frames and stamps that shouldn't be rebuilt
 	var preservedFrames = card.frames.filter(config.filterFrames);
+	prideAddExtension(preservedFrames, standardMargins[frameType] || 'black', true);
+	preservedFrames.unshift(...standardColorMargins(frameType, colors, mana_cost, type_line, power));
 
 	// Compute new frame layers without touching the card
 	var mana2Text = card.text.mana2 ? card.text.mana2.text : '';
@@ -1649,6 +1653,7 @@ function autoFrame() {
 	planeswalkerBuildCount ++;
 	borderlessMarginBuildCount ++;
 	showcaseBuildCount ++;
+	standardBuildCount ++;
 
 	var colors = [];
 	
@@ -1741,34 +1746,68 @@ function autoFrame() {
 	if (autoPrideFrame(frame, colors) || autoPrideShowcaseFrame(frame, colors)) {
 		return;
 	}
-	// Borderless / Borderless (Alt) + 1/8th inch margin (see the end of this file)
+	// Borderless / Borderless (Alt) (see the end of this file)
 	if (autoBorderlessMarginFrame(frame, colors)) {
 		return;
 	}
-	// Samurai + 1/8th inch margin (see the end of this file)
+	// Samurai (see the end of this file)
 	if (autoNeoSamuraiFrame(frame, colors)) {
 		return;
 	}
-	// Showcase frames + 1/8th inch margin (see the end of this file)
+	// Other showcase frames (see the end of this file)
 	if (autoShowcaseMarginFrame(frame, colors)) {
 		return;
 	}
 
-	// Get frame config and build the frame
-	const config = getFrameTypeConfig(frame);
-	if (config) {
-		// Build the frame with detected colors
-		autoFrameUnified(frame, colors, card.text.mana.text, card.text.type.text, card.text.pt.text);
-		
-		// Load the appropriate frame pack script if not already loaded
-		// BorderlessUB uses the Borderless pack
-		var packFrame = (frame == 'BorderlessUB') ? 'Borderless' : frame;
-		
-		if (autoFramePack != packFrame) {
-			loadScript('/js/frames/pack' + packFrame + '.js');
-			autoFramePack = packFrame;
-		}
+	if (getFrameTypeConfig(frame)) {
+		autoStandardBuild(frame, colors);
 	}
+}
+
+// Builds the frames that are made by autoFrameUnified: loads the frame pack (and its layout, if "Auto load frame
+// version" is on) if necessary, adds or removes the margin, and then replaces the frames.
+var standardBuildCount = 0;
+var standardPackLoading = null;
+async function autoStandardBuild(frame, colors) {
+	var build = ++ standardBuildCount;
+	var importedFace = autoFrameImport;
+	var previousText = card.text;
+	// BorderlessUB uses the Borderless pack
+	var packFrame = (frame == 'BorderlessUB') ? 'Borderless' : frame;
+	if (autoFramePack != packFrame) {
+		standardPackLoading = loadPrideFrameVersion(packFrame, document.querySelector('#autoLoadFrameVersion').checked);
+	}
+	// (also for a build that starts while an earlier one is still loading the pack)
+	await standardPackLoading;
+	if (document.querySelector('#autoFrame').value != frame || await prideImportAgain(importedFace, previousText)) {
+		return;
+	}
+	await applyAutoMargin();
+	if (build != standardBuildCount || document.querySelector('#autoFrame').value != frame) {
+		return; // a newer update has taken over
+	}
+	autoFrameUnified(frame, colors, card.text.mana.text, card.text.type.text, card.text.pt ? card.text.pt.text : '');
+}
+
+// The 1/8th inch margins for these frames. The others have a black border, so they get a black margin.
+var standardMargins = {M15BoxTopper:'boxTopper', M15ExtendedArtShort:'boxTopperShort', BorderlessUB:'regular', JapanShowcase:'none', Vault:'none'};
+// Japan Showcase and Vault have margins in the card's colors
+function standardColorMargins(frame, colors, mana_cost, type_line, power) {
+	var folder = {JapanShowcase:'/img/frames/m15/japanShowcase/margin/', Vault:'/img/frames/vault/margin/'}[frame];
+	if (!folder || !hasAutoMargin()) {
+		return [];
+	}
+	var properties = cardFrameProperties(colors, mana_cost, type_line, power);
+	var layer = (color, masks) => {
+		var letter = color.toUpperCase() == 'ML' ? 'M' : color.toUpperCase()[0];
+		letter = letter == 'C' || letter == 'V' ? 'A' : letter;
+		var file = frame == 'JapanShowcase' && letter == 'L' ? 'L' : letter.toLowerCase();
+		return {name:showcaseColorNames[letter] + ' Extension', src:folder + file + '.png', masks:masks, bounds:{x:-88/2010, y:-80/2814, width:2187/2010, height:2975/2814}, ogBounds:{x:0, y:0, width:1, height:1}, autoMargin:true};
+	};
+	if (colors.length == 2 && properties.pinlineRight) {
+		return [layer(properties.pinlineRight, [{src:'/img/frames/maskRightHalf.png', name:'Right Half'}]), layer(properties.pinline, [])];
+	}
+	return [layer(frame == 'Vault' ? properties.frame : properties.pinline, [])];
 }
 
 // ============================================================================
@@ -1777,7 +1816,7 @@ function autoFrame() {
 // The Pride options build their frames directly (they mix Pride images with the
 // card's colors), so they bypass the frame-type config above.
 
-var PRIDE_AUTO_FRAMES = ['PrideBorderlessColorTitleMargin', 'PrideBorderlessAltColorTitleMargin', 'PrideBorderlessAltColorTitlePrideBorder'];
+var PRIDE_AUTO_FRAMES = ['PrideBorderlessColorTitle', 'PrideBorderlessAltColorTitle', 'PrideBorderlessAltColorTitlePrideBorder'];
 
 // Returns true when `frame` is a Pride option and has been handled.
 function autoPrideFrame(frame, colors) {
@@ -1789,8 +1828,8 @@ function autoPrideFrame(frame, colors) {
 	var pack;
 	var prideAlt = frame.includes('Alt');
 	var prideColoredTitle = frame.includes('ColorTitle');
-	var prideBorder = frame.endsWith('PrideBorder'); // Pride border + Pride margin
-	var prideMargin = frame.endsWith('Margin') ? 'regular' : (prideBorder ? 'pride' : false);
+	var prideBorder = frame.endsWith('PrideBorder');
+	var prideMargin = prideBorder ? 'pride' : 'regular'; // the kind of margin, if there is one
 	// type line width in pixels for these options (Borderless (Alt) layout only)
 	var prideTypeWidth = prideAlt ? 1425 : null;
 	if (type.includes('Planeswalker')) {
@@ -1799,12 +1838,12 @@ function autoPrideFrame(frame, colors) {
 		autoPridePlaneswalkerFrame(colors, mana, type, pack, prideColoredTitle, prideMargin, prideBorder);
 	} else {
 		pack = prideAlt ? 'PrideBorderlessAlt' : 'PrideBorderless';
-		// borderless tokens and emblems (short text box) for the Alt Colored Title options with a margin
-		if (prideAlt && prideColoredTitle && prideMargin && /\b(token|emblem)\b/i.test(card.text.type.text)) {
+		// borderless tokens and emblems (short text box) for the Alt Colored Title options
+		if (prideAlt && prideColoredTitle && /\b(token|emblem)\b/i.test(card.text.type.text)) {
 			pack = 'PrideTokenBorderless';
 		}
 		// sagas for the same options (saga creatures have a P/T box and rules text, so they keep the normal frame)
-		if (prideAlt && prideColoredTitle && prideMargin && /\bsaga\b/i.test(type) && !/\bcreature\b/i.test(type)) {
+		if (prideAlt && prideColoredTitle && /\bsaga\b/i.test(type) && !/\bcreature\b/i.test(type)) {
 			pack = 'PrideSagaBorderless';
 		}
 		// a planeswalker layout has no power/toughness box; it is read again after switching layouts
@@ -1826,24 +1865,34 @@ var prideInnerCrownNyx = {name:'Pride Inner Crown (Nyx)', src:'/img/frames/m15/i
 // follow the card's colors while everything else (pinline included) stays Pride.
 // Loads a frame pack and runs its "Load Frame Version", so the card layout (text boxes,
 // planeswalker abilities, ...) matches the frames the Pride auto frames are about to add.
+var packsLoading = 0;
+var packsAutoLoad = null;
 function loadPrideFrameVersion(pack, runVersion = true) {
 	autoFramePack = pack; // autoFrame() must not load the pack a second time
 	// loadFramePack() would also start a layout reload of its own when "Auto load frame version"
 	// is on; nothing could wait for that one, so it is switched off while the pack loads
-	var autoLoad = localStorage.getItem('autoLoadFrameVersion');
+	// (several packs can load at the same time; the setting is restored after the last one)
+	if (packsLoading ++ == 0) {
+		packsAutoLoad = localStorage.getItem('autoLoadFrameVersion');
+	}
 	localStorage.setItem('autoLoadFrameVersion', 'false');
+	var restoreAutoLoad = () => {
+		if (-- packsLoading == 0) {
+			localStorage.setItem('autoLoadFrameVersion', packsAutoLoad);
+		}
+	};
 	return new Promise(resolve => {
 		var script = document.createElement('script');
 		script.src = '/js/frames/pack' + pack + '.js?v=' + scriptVersion;
 		script.onload = async () => {
-			localStorage.setItem('autoLoadFrameVersion', autoLoad);
+			restoreAutoLoad();
 			if (runVersion) {
 				await document.querySelector('#loadFrameVersion').onclick();
 			}
 			resolve();
 		};
 		script.onerror = () => {
-			localStorage.setItem('autoLoadFrameVersion', autoLoad);
+			restoreAutoLoad();
 			resolve();
 		};
 		document.head.appendChild(script);
@@ -1859,11 +1908,8 @@ async function prideEnableMargin() {
 	if (card.margins) {
 		return;
 	}
-	if (typeof loadMarginVersion == 'function') {
-		await loadMarginVersion();
-		return;
-	}
-	// same steps as loadMarginVersion (defined by the margin frame groups, which may not be loaded)
+	// same steps as loadMarginVersion (defined by the margin frame groups, which may not be loaded), but art that
+	// already covers the margin stays where it is
 	await resetCardIrregularities({canvas:[getStandardWidth(), getStandardHeight(), 0.044, 1/35], resetOthers:false});
 	card.margins = true;
 	var changedArtBounds = false;
@@ -1871,18 +1917,113 @@ async function prideEnableMargin() {
 	if (card.artBounds.x == 0) { card.artBounds.x = -0.044; card.artBounds.width += 0.044; changedArtBounds = true; }
 	if (card.artBounds.height == 1) { card.artBounds.height += 1/35; changedArtBounds = true; }
 	if (card.artBounds.y == 0) { card.artBounds.y = -1/35; card.artBounds.height += 1/35; changedArtBounds = true; }
-	if (changedArtBounds) { autoFitArt(); }
-	if (card.version.includes('planeswalker') && typeof planeswalkerEdited == 'function') { planeswalkerEdited(); }
+	if (changedArtBounds && !artCoversBounds()) { autoFitArt(); }
+	redrawResizedCard();
+}
+// Whether the art covers its whole area. Art that is rotated was placed by hand, so it counts as well
+function artCoversBounds() {
+	if (card.artRotate % 360) {
+		return true;
+	}
+	var x = card.artX * card.width, y = card.artY * card.height, bounds = card.artBounds;
+	return x <= bounds.x * card.width + 1 && y <= bounds.y * card.height + 1
+		&& x + art.width * card.artZoom >= (bounds.x + bounds.width) * card.width - 1 && y + art.height * card.artZoom >= (bounds.y + bounds.height) * card.height - 1;
+}
+// Resizing the canvases cleared them
+function redrawResizedCard() {
+	var version = card.version;
+	if (version.includes('planeswalker') && typeof planeswalkerEdited == 'function' && card.planeswalker) {
+		planeswalkerEdited();
+	} else if (version.includes('saga') && typeof sagaEdited == 'function' && card.saga) {
+		sagaEdited();
+	} else if (version.includes('class') && !version.includes('classic') && typeof classEdited == 'function') {
+		classEdited();
+	} else if (version.includes('station') && typeof stationEdited == 'function' && card.station) {
+		stationEdited();
+	}
 	drawTextBuffer();
 	drawFrames();
 	bottomInfoEdited();
 	watermarkEdited();
 	drawNewGuidelines();
 }
+
+// ---- "Add a 1/8th inch margin" ----
+function hasAutoMargin() {
+	return document.querySelector('#autoFrameMargin').checked;
+}
+// Adds or removes the margin of the card. What is needed to remove it is kept on the card, so that a margin that
+// was added by hand (with a margin frame pack) stays while the option is off.
+async function applyAutoMargin() {
+	if (hasAutoMargin()) {
+		if (card.margins && !card.autoMarginUndo) {
+			card.autoMarginUndo = guessMarginUndo();
+		} else if (!card.margins) {
+			var undo = getMarginUndo();
+			if (card.landscape) {
+				await neoSamuraiLandscapeMargin();
+			} else {
+				await prideEnableMargin();
+			}
+			// the art may have been enlarged to fill the margin
+			undo.artFitted = getArtPlacement();
+			card.autoMarginUndo = undo;
+		}
+	} else if (card.margins && card.autoMarginUndo) {
+		var undo = card.autoMarginUndo;
+		var landscape = card.landscape;
+		var masks = replacementMasks;
+		await resetCardIrregularities({canvas:landscape ? [2814, 2010, 0, 0] : [getStandardWidth(), getStandardHeight(), 0, 0], resetOthers:false});
+		replacementMasks = masks;
+		['artBounds', 'bottomInfoTranslate', 'bottomInfoRotate', 'bottomInfoZoom', 'bottomInfoColor'].forEach(key => card[key] = undo[key]);
+		card.landscape = landscape;
+		rotatePreview();
+		if (undo.art && undo.artFitted == getArtPlacement()) {
+			// not moved since then: back to where it was
+			var [artX, artY, artZoom] = JSON.parse(undo.art);
+			document.querySelector('#art-x').value = Math.round(artX * card.width);
+			document.querySelector('#art-y').value = Math.round(artY * card.height);
+			document.querySelector('#art-zoom').value = artZoom * 100;
+			artEdited();
+		}
+		redrawResizedCard();
+	}
+}
+function getArtPlacement() {
+	return JSON.stringify([card.artX, card.artY, card.artZoom, card.artRotate, card.artSource == undefined ? 0 : card.artSource.length]);
+}
+function getMarginUndo() {
+	return {art:getArtPlacement(), artBounds:Object.assign({}, card.artBounds), bottomInfoTranslate:Object.assign({}, card.bottomInfoTranslate), bottomInfoRotate:card.bottomInfoRotate, bottomInfoZoom:card.bottomInfoZoom, bottomInfoColor:card.bottomInfoColor};
+}
+// For cards that got their margin before this was remembered
+function guessMarginUndo() {
+	var undo = getMarginUndo();
+	delete undo.art;
+	if (card.landscape) {
+		// see neoSamuraiLandscapeMargin()
+		var marginX = 2814 / 35, marginY = 2010 * 0.044, zoom = card.bottomInfoZoom || 1;
+		undo.bottomInfoTranslate = {x:card.bottomInfoTranslate.x - marginY + marginX * zoom, y:card.bottomInfoTranslate.y + marginX + marginY * zoom};
+		if (card.version == 'battleBorderless') {
+			undo.artBounds = {x:150/2100, y:0, width:1950/2100, height:1};
+		}
+		return undo;
+	}
+	var shrink = (start, size, margin) => {
+		if (Math.abs(undo.artBounds[start] + margin) < 0.0001) {
+			undo.artBounds[start] = 0;
+			undo.artBounds[size] = undo.artBounds[size] > 1 + margin * 1.5 ? 1 : undo.artBounds[size] - margin;
+		}
+	};
+	shrink('x', 'width', 0.044);
+	shrink('y', 'height', 1/35);
+	return undo;
+}
 var pridePrideBorderlessExtension = {name:'Pride Borderless Extension', src:'/img/frames/margins/prideBorderlessBorderExtension.png', masks:[], bounds:{x:-0.044, y:-1/35, width:1.088, height:37/35}};
 var borderlessExtensionLandscape = {name:'Borderless Extension (Landscape)', src:'/img/frames/margins/borderlessBorderExtensionLandscape.png', masks:[], bounds:{x:-1/35, y:-0.044, width:37/35, height:1.088}};
 var blackExtensionLandscape = {name:'Black Extension (Landscape)', src:'/img/frames/margins/blackBorderExtensionLandscape.png', masks:[], bounds:{x:-1/35, y:-0.044, width:37/35, height:1.088}};
 var blackExtension = {name:'Black Extension', src:'/img/frames/margins/blackBorderExtension.png', masks:[], bounds:{x:-0.044, y:-1/35, width:1.088, height:37/35}};
+var boxTopperExtension = {name:'Box Topper Extension', src:'/img/frames/margins/boxTopperBorderExtension.png', masks:[], bounds:{x:-0.044, y:-1/35, width:1.088, height:37/35}};
+var boxTopperShortExtension = {name:'Box Topper Extension (Short)', src:'/img/frames/margins/boxTopperShortBorderExtension.png', masks:[], bounds:{x:-0.044, y:-1/35, width:1.088, height:37/35}};
 var borderlessBottomBarExtension = {name:'Borderless Extension (Bottom Bar)', src:'/img/frames/margins/borderlessBottomBarExtension.png', masks:[], bounds:{x:-0.044, y:-1/35, width:1.088, height:37/35}};
 // margin: 'pride' adds the Pride Borderless Extension, 'black' the Black Extension, 'bottomBar' the
 // Borderless Extension (Bottom Bar), 'prideBordered' the Pride Extension for frames with a full border,
@@ -1891,14 +2032,22 @@ var borderlessBottomBarExtension = {name:'Borderless Extension (Bottom Bar)', sr
 var prideBorderedExtension = {name:'Pride Extension', src:'/img/frames/margins/prideBorderExtension.png', masks:[], bounds:{x:-0.044, y:-1/35, width:1.088, height:37/35}};
 var prideMysticalExtension = {name:'Pride Mystical Archive Extension', src:'/img/frames/mysticalArchive/pride/margin.png', masks:[], bounds:{x:-0.044, y:-1/35, width:2186/2010, height:2974/2814}};
 var prideMysticalBorderExtension = {name:'Pride Mystical Archive Extension (Pride Border)', src:'/img/frames/mysticalArchive/pride/marginPrideBorder.png', masks:[], bounds:{x:-0.044, y:-1/35, width:2186/2010, height:2974/2814}};
-function prideAddExtension(frames, margin) {
-	var extensions = {regular:prideBorderlessExtension, pride:pridePrideBorderlessExtension, black:blackExtension, blackLandscape:blackExtensionLandscape, regularLandscape:borderlessExtensionLandscape, bottomBar:borderlessBottomBarExtension, prideBordered:prideBorderedExtension, mystical:prideMysticalExtension, mysticalPride:prideMysticalBorderExtension};
-	var wanted = margin == 'none' ? null : (extensions[margin] || prideBorderlessExtension);
-	// the Mystical Archive margins depend on the card's colors and are added again when needed
+// If the margin is switched off, they are removed instead, unless the margin was added by hand.
+// With `keepManual`, only the ones that were added automatically are removed then.
+function prideAddExtension(frames, margin, keepManual = false) {
+	if (!hasAutoMargin() && card.margins) {
+		return;
+	}
+	var extensions = {boxTopper:boxTopperExtension, boxTopperShort:boxTopperShortExtension, regular:prideBorderlessExtension, pride:pridePrideBorderlessExtension, black:blackExtension, blackLandscape:blackExtensionLandscape, regularLandscape:borderlessExtensionLandscape, bottomBar:borderlessBottomBarExtension, prideBordered:prideBorderedExtension, mystical:prideMysticalExtension, mysticalPride:prideMysticalBorderExtension};
+	var wanted = margin == 'none' || !hasAutoMargin() ? null : (extensions[margin] || prideBorderlessExtension);
+	// the margins in the card's colors are added again when needed
 	for (var i = frames.length - 1; i >= 0; i --) {
-		if (frames[i].src.includes('/mysticalArchive/margin/')) {
+		if (frames[i].src.includes('/mysticalArchive/margin/') || frames[i].autoMargin && (!wanted || frames[i].name != wanted.name)) {
 			frames.splice(i, 1);
 		}
+	}
+	if (!hasAutoMargin() && keepManual) {
+		return;
 	}
 	Object.values(extensions).filter(other => other != wanted).forEach(other => {
 		var index = frames.findIndex(frame => frame.name == other.name && frame.src.includes(other.src));
@@ -1906,8 +2055,8 @@ function prideAddExtension(frames, margin) {
 			frames.splice(index, 1);
 		}
 	});
-	if (margin != 'none' && !frames.some(frame => frame.name == wanted.name)) {
-		frames.push(Object.assign({}, wanted));
+	if (wanted && !frames.some(frame => frame.name == wanted.name)) {
+		frames.push(Object.assign({autoMargin:true}, wanted));
 	}
 }
 // Borderless (Alt) layout: default type line width, and the one some Pride options use (in pixels)
@@ -2138,9 +2287,7 @@ async function autoPridePlaneswalkerFrame(colors, mana_cost, type_line, pack, co
 	if (card.version != previousVersion) {
 		fitPlaneswalkerAbilities(version == 'planeswalkerTallBorderless' ? 0.3572 : 0.2915);
 	}
-	if (margin) {
-		await prideEnableMargin();
-	}
+	await applyAutoMargin();
 	if (build != planeswalkerBuildCount || document.querySelector('#autoFrame').value != selectedFrameOption) {
 		return; // a newer update has taken over
 	}
@@ -2150,9 +2297,7 @@ async function autoPridePlaneswalkerFrame(colors, mana_cost, type_line, pack, co
 	}
 	var faceLayers = prideFaceLayers(info, prideFacePips(info));
 	var frames = card.frames.filter(frame => frame.name.includes('Extension'));
-	if (margin) {
-		prideAddExtension(frames, margin);
-	}
+	prideAddExtension(frames, margin);
 	frames = [...faceLayers.top, ...frames, ...faceLayers.cutout];
 
 	//clear the draggable frames
@@ -2248,11 +2393,9 @@ async function autoPrideBorderlessFrame(colors, mana_cost, type_line, power, alt
 			return;
 		}
 	}
-	if (margin) {
-		await prideEnableMargin();
-		if (saga) {
-			sagaEdited(); // the margin resized the canvas the chapters are drawn on
-		}
+	await applyAutoMargin();
+	if (saga) {
+		sagaEdited(); // the margin resized the canvas the chapters are drawn on
 	}
 	prideFaceText(info, !alt);
 	if (colors.length == 0 && info.side == 'back' && info.colors) {
@@ -2263,9 +2406,7 @@ async function autoPrideBorderlessFrame(colors, mana_cost, type_line, power, alt
 	}
 	var faceLayers = prideFaceLayers(info, prideFacePips(info));
 	var frames = card.frames.filter(frame => frame.name.includes('Extension'));
-	if (margin) {
-		prideAddExtension(frames, margin);
-	}
+	prideAddExtension(frames, margin);
 
 	//clear the draggable frames
 	card.frames = [];
@@ -2353,7 +2494,7 @@ async function autoPrideBorderlessFrame(colors, mana_cost, type_line, power, alt
 
 // ---- Pride and normal showcase frames: ZNR and BFZ Expeditions, Mystical Archive ----
 // The title bar (and P/T box) follow the card's colors, everything else is Pride. Each frame has an
-// option with a black border and one with the Pride border, both with the matching 1/8th inch margin.
+// option with a black border and one with the Pride border.
 // The entries with `plain` are the normal frames; those follow the card's colors everywhere.
 var prideExpeditionTitle = {x:0, y:90/2100, width:1, height:146/2100};
 var prideShowcaseFrames = {
@@ -2367,7 +2508,7 @@ var prideShowcaseFrames = {
 
 // Returns true when `frame` is one of these options and has been handled.
 function autoPrideShowcaseFrame(frame, colors) {
-	var match = frame.match(/^(\w+?)(Margin|PrideBorder)$/);
+	var match = frame.match(/^(\w+?)(PrideBorder)?$/);
 	if (!match || !(match[1] in prideShowcaseFrames)) {
 		return false;
 	}
@@ -2380,9 +2521,9 @@ function autoPrideShowcaseFrame(frame, colors) {
 	}
 	if (/planeswalker|battle/i.test(type) || /\bsaga\b/i.test(type) && !/\bcreature\b/i.test(type)) {
 		// these frames have no such layouts: use the Pride borderless ones
-		return autoPrideFrame('PrideBorderlessAltColorTitle' + match[2], colors);
+		return autoPrideFrame('PrideBorderlessAltColorTitle' + (match[2] || ''), colors);
 	}
-	autoPrideShowcaseBuild(frame, match[1], match[2] == 'PrideBorder', colors);
+	autoPrideShowcaseBuild(frame, match[1], Boolean(match[2]), colors);
 	return true;
 }
 
@@ -2400,7 +2541,7 @@ async function autoPrideShowcaseBuild(frame, pack, prideBorder, colors) {
 	if (await prideImportAgain(importedFace, previousText)) {
 		return;
 	}
-	await prideEnableMargin();
+	await applyAutoMargin();
 	if (card.version != config.version || document.querySelector('#autoFrame').value != frame) {
 		return; // another option was chosen in the meantime
 	}
@@ -2494,6 +2635,9 @@ function showcasePlainLayers(style, colors, layers) {
 		var folder = '/img/frames/mysticalArchive/';
 		var file = letter => letter == 'L' || letter == 'C' ? 'c' : letter.toLowerCase();
 		var addExtension = (letter, masks) => {
+			if (!hasAutoMargin()) {
+				return;
+			}
 			add(letter, 'Extension', folder + 'margin/' + file(letter).replace('c', 'l') + '.png', masks, {x:-0.044, y:-1/35, width:2186/2010, height:2974/2814}).ogBounds = {x:0, y:0, width:1, height:1};
 		};
 		if (right) {
@@ -2559,15 +2703,15 @@ function showcasePlainLayers(style, colors, layers) {
 
 
 // ============================================================================
-// BORDERLESS + 1/8TH INCH MARGIN
+// BORDERLESS
 // ============================================================================
-// Borderless (Alt) and Borderless with the 1/8th inch margin and the Borderless Extension.
+// Borderless (Alt) and Borderless.
 // Tokens and emblems get the borderless token frame with the short text box.
 // Battles get a borderless battle frame, and planeswalkers the borderless planeswalker frame (the tall one if they have four abilities).
 // With Borderless (Alt), Sagas, Adventures and creatures with a prepare spell get their own borderless layouts,
 // transforming cards get the frames with the transform icon, and Spree cards the one with the plus.
 // Cards with station abilities get the borderless station layout.
-var BORDERLESS_MARGIN_AUTO_FRAMES = ['BorderlessMargin', 'GenericShowcaseMargin'];
+var BORDERLESS_AUTO_FRAMES = ['Borderless', 'GenericShowcase'];
 var borderlessMarginVersions = {Borderless:'borderless', GenericShowcase:'genericShowcase', TokenBorderlessShort:'tokenBorderlessShort', TokenShowcaseShort:'tokenShowcaseShort', SagaBorderless:'sagaBorderless', SagaBorderlessDFC:'sagaBorderlessDFC', AdventureBorderless:'adventureBorderless', PrepareBorderless:'prepareBorderless', StationBorderless:'stationBorderless'};
 var borderlessSpecialPacks = {saga:'SagaBorderless', sagaDFC:'SagaBorderlessDFC', adventure:'AdventureBorderless', prepare:'PrepareBorderless', station:'StationBorderless'};
 var borderlessMarginBuildCount = 0;
@@ -2575,13 +2719,13 @@ var stationConvertedRules = '';
 
 // Returns true when `frame` is one of these options and has been handled.
 function autoBorderlessMarginFrame(frame, colors) {
-	if (frame != 'BorderlessMargin') {
+	if (frame != 'Borderless') {
 		borderlessFaceText(null); // other options can use the same layout
 	}
-	if (!BORDERLESS_MARGIN_AUTO_FRAMES.includes(frame)) {
+	if (!BORDERLESS_AUTO_FRAMES.includes(frame)) {
 		return false;
 	}
-	var alt = frame == 'BorderlessMargin';
+	var alt = frame == 'Borderless';
 	var type = card.text.type.text;
 	if (/\bbattle\b/i.test(autoFrameImport ? autoFrameImport.type_line : type)) {
 		planeswalkerBuildCount ++; // cancels a build that is still running
@@ -2652,10 +2796,7 @@ async function autoBorderlessBattleBuild(colors) {
 	} else if (autoFramePack != 'BattleBorderless') {
 		await loadPrideFrameVersion('BattleBorderless', false);
 	}
-	if (!card.margins) {
-		card.artBounds = {x:150/2100, y:-0.044, width:1950/2100 + 1/35, height:1.088}; // the margin has art, too
-		await neoSamuraiLandscapeMargin();
-	}
+	await applyAutoMargin();
 	if (build != borderlessMarginBuildCount || document.querySelector('#autoFrame').value != frame) {
 		return; // a newer update has taken over
 	}
@@ -2888,7 +3029,7 @@ async function autoBorderlessMarginBuild(colors, mana_cost, type_line, alt, toke
 			}
 		}
 	}
-	await prideEnableMargin();
+	await applyAutoMargin();
 	if (build != borderlessMarginBuildCount || document.querySelector('#autoFrame').value != selectedFrameOption) {
 		return; // a newer update has taken over
 	}
@@ -2989,17 +3130,16 @@ async function autoBorderlessMarginBuild(colors, mana_cost, type_line, alt, toke
 
 
 // ============================================================================
-// SHOWCASE FRAMES + 1/8TH INCH MARGIN
+// SHOWCASE FRAMES
 // ============================================================================
-// Eternal Night (MID), Oil Slick (ONE), Double Feature (DBL) and Fang (VOW) with the 1/8th inch
-// margin. Holo stamps are never added (Fang uses copies of its frames without the built-in stamp).
+// Eternal Night (MID), Oil Slick (ONE), Double Feature (DBL) and Fang (VOW). Holo stamps are never added (Fang uses copies of its frames without the built-in stamp).
 // Transforming cards get the transform circle and icon; Double Feature has its own transform frames.
 // Oil Slick has its own frames for modal double-faced cards, Sagas and Classes.
 var showcaseMarginFrames = {
-	EternalNightMargin: {pack:'EternalNight', version:'m15MID', margin:'black'},
-	OilSlickMargin: {pack:'OilSlick', version:'oilSlick', modalPack:'OilSlickModal', modalVersion:'oilSlickModal', sagaPack:'OilSlickSaga', sagaVersion:'sagaOilSlick', classPack:'OilSlickClass', classVersion:'classOilSlick', margin:'bottomBar'},
-	DoubleFeatureMargin: {pack:'DoubleFeature', version:'m15DBL', transformPack:'DoubleFeatureTransform', transformVersion:'m15DoubleFeatureTransformFront', margin:'black'},
-	FangMargin: {pack:'Fang', version:'m15Fang', margin:'black'}
+	EternalNight: {pack:'EternalNight', version:'m15MID', margin:'black'},
+	OilSlick: {pack:'OilSlick', version:'oilSlick', modalPack:'OilSlickModal', modalVersion:'oilSlickModal', sagaPack:'OilSlickSaga', sagaVersion:'sagaOilSlick', classPack:'OilSlickClass', classVersion:'classOilSlick', margin:'bottomBar'},
+	DoubleFeature: {pack:'DoubleFeature', version:'m15DBL', transformPack:'DoubleFeatureTransform', transformVersion:'m15DoubleFeatureTransformFront', margin:'black'},
+	Fang: {pack:'Fang', version:'m15Fang', margin:'black'}
 };
 var showcaseColorNames = {W:'White', U:'Blue', B:'Black', R:'Red', G:'Green', M:'Multicolored', A:'Artifact', L:'Land', C:'Colorless'};
 var showcaseBuildCount = 0;
@@ -3007,7 +3147,7 @@ var showcaseBuildCount = 0;
 // The showcase frames have no planeswalker or battle layout, so such cards get the Borderless (Alt) frames.
 // Returns true if the card is one of them.
 function autoShowcaseBorderlessFrame(colors) {
-	return /\b(planeswalker|battle)\b/i.test(autoFrameImport ? autoFrameImport.type_line : card.text.type.text) && autoBorderlessMarginFrame('BorderlessMargin', colors);
+	return /\b(planeswalker|battle)\b/i.test(autoFrameImport ? autoFrameImport.type_line : card.text.type.text) && autoBorderlessMarginFrame('Borderless', colors);
 }
 
 // Returns true when `frame` is one of these options and has been handled.
@@ -3197,7 +3337,7 @@ async function autoShowcaseMarginBuild(frame, colors) {
 	} else if (autoFramePack != pack) {
 		await loadPrideFrameVersion(pack, false);
 	}
-	await prideEnableMargin();
+	await applyAutoMargin();
 	if (build != showcaseBuildCount || document.querySelector('#autoFrame').value != frame) {
 		return; // a newer update has taken over
 	}
@@ -3388,7 +3528,7 @@ function showcaseMarginLayers(pack, colors, info, pips) {
 // ============================================================================
 // SAMURAI (NEO) + 1/8TH INCH MARGIN
 // ============================================================================
-// Kamigawa's Samurai showcase frame with the 1/8th inch margin. Sagas, planeswalkers, battles, adventures,
+// Kamigawa's Samurai showcase frame. Sagas, planeswalkers, battles, adventures,
 // prepare spells and station cards have layouts of their own; transforming and modal cards get a badge in
 // the title bar (modal ones also the bar for the other face), and Spree cards the plus.
 var neoSamuraiPacks = {normal:['NeoSamurai', 'neoSamurai'], saga:['NeoSamuraiSaga', 'sagaNeoSamurai'], planeswalker:['NeoSamuraiPlaneswalker', 'planeswalkerNeoSamurai'], battle:['NeoSamuraiBattle', 'battleNeoSamurai'], adventure:['NeoSamuraiAdventure', 'adventureNeoSamurai'], prepare:['NeoSamuraiPrepare', 'prepareNeoSamurai'], station:['NeoSamuraiStation', 'stationNeoSamurai']};
@@ -3396,7 +3536,7 @@ var neoSamuraiBuildCount = 0;
 
 // Returns true when `frame` is this option and has been handled.
 function autoNeoSamuraiFrame(frame, colors) {
-	if (frame != 'NeoSamuraiMargin') {
+	if (frame != 'NeoSamurai') {
 		return false;
 	}
 	// the layout from before may have shown another face than the one that was imported
@@ -3443,11 +3583,7 @@ async function autoNeoSamuraiBuild(frame, kind, colors) {
 	} else if (autoFramePack != pack) {
 		await loadPrideFrameVersion(pack, false);
 	}
-	if (kind == 'battle') {
-		await neoSamuraiLandscapeMargin();
-	} else {
-		await prideEnableMargin();
-	}
+	await applyAutoMargin();
 	if (build != neoSamuraiBuildCount || document.querySelector('#autoFrame').value != frame) {
 		return; // a newer update has taken over
 	}
@@ -3498,11 +3634,17 @@ async function neoSamuraiLandscapeMargin() {
 	var marginX = 2814 / 35;
 	var marginY = 2010 * 0.044;
 	var info = {bottomInfoTranslate:{x:card.bottomInfoTranslate.x + marginY - marginX * zoom, y:card.bottomInfoTranslate.y - marginX - marginY * zoom}, bottomInfoRotate:card.bottomInfoRotate, bottomInfoZoom:zoom};
+	var masks = replacementMasks;
 	await resetCardIrregularities({canvas:[2814, 2010, 1/35, 0.044], resetOthers:false});
+	replacementMasks = masks;
 	Object.assign(card, info, {margins:true, landscape:true});
+	if (card.version == 'battleBorderless') {
+		card.artBounds = {x:150/2100, y:-0.044, width:1950/2100 + 1/35, height:1.088}; // the margin has art, too
+	}
 	rotatePreview();
-	autoFitArt();
-	resetSetSymbol();
+	if (!artCoversBounds()) {
+		autoFitArt();
+	}
 	drawTextBuffer();
 	drawFrames();
 	bottomInfoEdited();
