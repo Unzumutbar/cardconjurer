@@ -13,6 +13,9 @@ This is a fork of [joshbirnholz/cardconjurer](https://github.com/joshbirnholz/ca
 - Eternal Night (MID), Double Feature (DBL), Fang (VOW), ZNR and BFZ Expeditions, and Mystical Archive (STA)
 - Pride versions of the borderless frames, the Expeditions and the Mystical Archive
 
+**Frames to add by hand** (in the frame list of the Frame tab)
+- Oil Slick Basic (ONE), under Custom > Showcase Frame Variants: full-art basic lands in the style of the Edge of Eternities basics, with the colors and the flat black bottom of the Oil Slick frames. Includes multicolored, colorless and land versions.
+
 **Import**
 - Import an exact printing, for example `War Room [CMR] {361}`
 - Import a list of cards one after another, adjusting the art of each one
