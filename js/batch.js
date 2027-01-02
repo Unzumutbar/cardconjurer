@@ -39,7 +39,7 @@ function startBatch() {
 	localStorage.setItem('autoFrameMargin', margin);
 	const frame = document.querySelector('#batch-frame').value;
 	if (document.querySelector('#autoFrame').value != frame) {
-		document.querySelector('#autoFrame').value = frame;
+		updateAutoFrameList(document.querySelector('#autoFrame'), frame);
 		localStorage.setItem('autoFrame', frame);
 	}
 	if (frame != 'false') {
@@ -153,7 +153,6 @@ async function saveBatchCard() {
 	nextBatchCard();
 }
 
-document.querySelector('#batch-frame').innerHTML = document.querySelector('#autoFrame').innerHTML;
-document.querySelector('#batch-frame').value = document.querySelector('#autoFrame').value;
+updateAutoFrameList(document.querySelector('#batch-frame'), document.querySelector('#autoFrame').value);
 document.querySelector('#batch-margin').checked = document.querySelector('#autoFrameMargin').checked;
 document.querySelector('#batch-list').value = localStorage.getItem('batchList') || '';

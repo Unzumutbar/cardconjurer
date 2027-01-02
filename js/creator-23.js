@@ -4199,6 +4199,7 @@ function enableImportCollectorInfo() {
 function setAutoFrame() {
 	var value = document.querySelector('#autoFrame').value;
 	localStorage.setItem('autoFrame', value);
+	updateAutoFrameLists();
 
 	if (value !== 'false') {
 		document.querySelector('#autoLoadFrameVersion').checked = true;
@@ -4206,6 +4207,69 @@ function setAutoFrame() {
 	}
 
 	autoFrame();
+}
+//"Edit list": the automatic frames that are hidden from the list (and from the one of the batch import) are saved by
+//their values, so that new ones are shown. The options are removed, as Safari ignores hidden ones.
+var autoFrameOptions = Array.from(document.querySelectorAll('#autoFrame > option'), option => option.cloneNode(true));
+function getHiddenAutoFrames() {
+	return JSON.parse(localStorage.getItem('hiddenAutoFrames') || '[]').filter(value => autoFrameOptions.some(option => !option.disabled && option.value == value));
+}
+function setHiddenAutoFrames(values) {
+	localStorage.setItem('hiddenAutoFrames', JSON.stringify(values));
+	updateAutoFrameLists();
+}
+//A hidden frame stays in the list while it is selected, otherwise the card would get another frame
+function updateAutoFrameList(select, selected = select.value) {
+	var hidden = getHiddenAutoFrames();
+	var options = autoFrameOptions.filter(option => option.disabled || option.value == selected || !hidden.includes(option.value));
+	//headings without frames
+	options = options.filter((option, i) => !option.disabled || (options[i + 1] && !options[i + 1].disabled));
+	select.replaceChildren(...options.map(option => option.cloneNode(true)));
+	select.value = selected;
+}
+function updateAutoFrameLists() {
+	updateAutoFrameList(document.querySelector('#autoFrame'));
+	updateAutoFrameList(document.querySelector('#batch-frame'));
+	var hidden = getHiddenAutoFrames();
+	var open = !document.querySelector('#auto-frame-editor').classList.contains('hidden');
+	document.querySelector('#auto-frame-edit').textContent = open ? 'Done' : 'Edit list' + (hidden.length ? ` (${hidden.length} hidden)` : '');
+	document.querySelector('#auto-frame-show-all').disabled = !hidden.length;
+	document.querySelectorAll('#auto-frame-choices input').forEach(input => {input.checked = !hidden.includes(input.value);});
+}
+function toggleAutoFrameEditor() {
+	var choices = document.querySelector('#auto-frame-choices');
+	if (!choices.children.length) {
+		var grid;
+		autoFrameOptions.filter(option => option.value != 'false').forEach(option => {
+			if (option.disabled || !grid) {
+				var heading = document.createElement('h5');
+				heading.className = 'input-description';
+				heading.textContent = option.disabled ? option.textContent : 'General';
+				grid = document.createElement('div');
+				grid.className = 'input-grid margin-bottom';
+				choices.append(heading, grid);
+			}
+			if (!option.disabled) {
+				var label = document.createElement('label');
+				label.className = 'checkbox-container input';
+				label.textContent = option.textContent;
+				var input = document.createElement('input');
+				input.type = 'checkbox';
+				input.value = option.value;
+				input.onchange = () => setHiddenAutoFrames(getHiddenAutoFrames().filter(value => value != input.value).concat(input.checked ? [] : input.value));
+				var checkmark = document.createElement('span');
+				checkmark.className = 'checkmark';
+				label.append(input, checkmark);
+				grid.append(label);
+			}
+		});
+	}
+	var open = !document.querySelector('#auto-frame-editor').classList.toggle('hidden');
+	document.querySelector('#auto-frame-edit').setAttribute('aria-expanded', open);
+	updateAutoFrameLists();
+}
+function showAllAutoFrames() {
+	setHiddenAutoFrames([]);
 }
 //Builds the chosen frame again, as if it had just been chosen (for example for a card that was loaded)
 function applyAutoFrame() {
@@ -6047,7 +6111,7 @@ async function imageLocal(event, destination, otherParams) {
 }
 //Browsers may keep using old copies of the scripts after an update. Raise this number, and the ones in creator/index.html,
 //index.html and globalHTML/header.html, when scripts or styles change
-var scriptVersion = 33;
+var scriptVersion = 34;
 function loadScript(scriptPath) {
 	return new Promise((resolve, reject) => {
 	var script = document.createElement('script');
@@ -6407,6 +6471,7 @@ if (!localStorage.getItem('autoFrame')) {
 		localStorage.setItem('autoFrame', 'false');
 	}
 }
+updateAutoFrameLists();
 if (!localStorage.getItem('autoframe-always-nyx')) {
 	localStorage.setItem('autoframe-always-nyx', 'false');
 }

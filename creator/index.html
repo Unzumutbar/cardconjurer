@@ -834,7 +834,7 @@
 							<h5 class='padding margin-bottom input-description'>Import several cards one after another. Each one opens in the Art tab, so that you can adjust its art. "Save &amp; Next" then downloads the image, saves the card and goes on with the next one.</h5>
 							<textarea id='batch-list' class='input margin-bottom' onchange='rememberBatchList();' placeholder='One card per line, for example: Orzhov Advokist [C16] {3} (Jason A. Engle)' aria-label='Cards to import'></textarea>
 							<h5 class='padding input-description'>Frame (also sets "Automatically update frame")</h5>
-							<select id='batch-frame' class='input margin-bottom' aria-label='Frame for these cards'></select>
+							<select id='batch-frame' class='input margin-bottom' onchange='updateAutoFrameLists();' aria-label='Frame for these cards'></select>
 							<label class='checkbox-container input margin-bottom'>Add a 1/8th inch margin
 								<input id='batch-margin' type='checkbox'>
 								<span class='checkmark'></span>
@@ -968,6 +968,12 @@
 						<!-- <button class='input' onclick='autoFrame("M15");'>M15</button>
 						<button class='input' onclick='autoFrame("UB");'>Universes Beyond</button> -->
 						<button class='input' onclick='applyAutoFrame();' title='Builds the chosen frame for the current card, for example after you loaded a saved one'>Apply frame now</button>
+						<button id='auto-frame-edit' class='input' onclick='toggleAutoFrameEditor();' title='Choose which frames are shown in this list' aria-expanded='false' aria-controls='auto-frame-editor'>Edit list</button>
+					</div>
+					<div id='auto-frame-editor' class='padding hidden'>
+						<h5 class='margin-bottom input-description'>Uncheck the frames you don't use to hide them from this list and the batch import. You can still add them by hand in the Frame tab.</h5>
+						<div id='auto-frame-choices'></div>
+						<button id='auto-frame-show-all' class='input' onclick='showAllAutoFrames();'>Show all</button>
 					</div>
 					<div class='padding'>
 						<h5 class='margin-bottom input-description'>Frame color (for tokens or other colors than the mana cost; choose several for multicolored)</h5>
@@ -1189,9 +1195,9 @@
 	-->
 
 	</div>
-	<script defer src='/js/autoFrame.js?v=33'></script>
-	<script defer src='/js/cardStorage.js?v=33'></script>
-	<script defer src='/js/creator-23.js?v=33'></script>
-	<script defer src='/js/batch.js?v=33'></script>
-	<script defer src='/js/frameSearch.js?v=33'></script>
+	<script defer src='/js/autoFrame.js?v=34'></script>
+	<script defer src='/js/cardStorage.js?v=34'></script>
+	<script defer src='/js/creator-23.js?v=34'></script>
+	<script defer src='/js/batch.js?v=34'></script>
+	<script defer src='/js/frameSearch.js?v=34'></script>
 <!-- END OF CONTENT -->

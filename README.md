@@ -9,6 +9,7 @@ This is a fork of [joshbirnholz/cardconjurer](https://github.com/joshbirnholz/ca
 - "Add a 1/8th inch margin" adds a margin for printing to every frame in that list, and removes it again
 - "Frame color" sets the colors by hand, for example for your own tokens. Otherwise they come from the mana cost, the text of lands or, for imported tokens, the import.
 - "Apply frame now" builds the chosen frame again, for example for a saved card
+- "Edit list" hides the frames you don't use from this list and the batch import, and shows them again
 - Borderless and Borderless (Alt). Borderless (Alt) has its own layouts for Sagas (also those that are creatures), Classes, Cases, split cards (also with fuse), Rooms, aftermath and flip cards, level up, prototype and mutate cards, planeswalkers, battles, Adventures, Omens, Prepare, Spree, Station, transforming and modal double-faced cards, tokens and emblems.
 - Samurai (NEO), with layouts for Sagas, planeswalkers, battles, Adventures, Prepare and Station
 - Oil Slick (ONE), with layouts for Sagas, Classes and modal double-faced cards
