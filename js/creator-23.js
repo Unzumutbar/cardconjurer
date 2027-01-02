@@ -234,6 +234,7 @@ async function resetCardIrregularities({canvas = [getStandardWidth(), getStandar
 	});
 	if (resetOthers) {
 		setBottomInfoStyle();
+		delete card.artTurn;
 		//onload
 		card.onload = null;
 
@@ -3108,13 +3109,19 @@ function flipArt(direction) {
 //Scales the art to the art area and centers it. mode: 'cover' (no empty areas), 'contain' (nothing cut off), 'width' or 'height'
 function fitArt(mode) {
 	if (!art.width || !art.height) {return;}
-	const width = scaleWidth(card.artBounds.width) / art.width * 100;
-	const height = scaleHeight(card.artBounds.height) / art.height * 100;
+	const turn = card.artTurn || 0; //layouts with turned text also turn the art
+	const width = scaleWidth(card.artBounds.width) / (turn % 180 ? art.height : art.width) * 100;
+	const height = scaleHeight(card.artBounds.height) / (turn % 180 ? art.width : art.height) * 100;
 	const zoom = {cover:Math.max(width, height), contain:Math.min(width, height), width:width, height:height}[mode];
-	document.querySelector('#art-rotate').value = 0;
+	document.querySelector('#art-rotate').value = turn;
 	//rounded up, so that no thin gap is left at the edge
 	document.querySelector('#art-zoom').value = (mode == 'contain' ? Math.floor(zoom * 100) : Math.ceil(zoom * 100 - 0.0001)) / 100;
 	centerArt(true, true);
+	if (mode == 'cover' && card.version == 'aftermathBorderless' && art.width > art.height * 3.5) {
+		//the art from Scryfall has both pictures next to each other: show the first one, not the line between them
+		document.querySelector('#art-x').value = Math.round(parseFloat(document.querySelector('#art-x').value) + art.width * 0.195 * document.querySelector('#art-zoom').value / 100);
+		artEdited();
+	}
 }
 function centerArt(horizontally, vertically) {
 	const center = getArtCenterOffset();
@@ -4774,6 +4781,9 @@ function parseClassAbilities(text) {
             } else if (abilities.length === 0) {
                     // Handle the first level's ability text without "Level" heading
                     abilities.push({ cost: '', ability: line });
+            } else if (line) {
+                    // Another line of the same level
+                    abilities[abilities.length - 1].ability += '\n' + line;
             }
     }
 
@@ -4813,6 +4823,38 @@ function importFlipsideText(cardToImport, langFontCode) {
 		card.text.flipsideType.text = flipside.type;
 		card.text.flipSideReminder.text = flipside.reminder;
 	}
+}
+//Both halves of a card in one frame: the second rules text gets the same formatting as the first. The rule about
+//playing both halves (fuse) or unlocking doors (rooms) is the last line of both, and has its own text box.
+function tidyTwoPartText(face) {
+	const other = getOtherFace(face);
+	if (!other) {return;}
+	const split = text => (text || '').split('\n');
+	const lines = [split(face.oracle_text), split(other.oracle_text)];
+	const shared = lines[0][lines[0].length - 1];
+	const format = text => curlyQuotes(text).replace(/\([^)]+\)/g, '{i}$&{/i}').replace(/• /g, '• {indent}');
+	const flavor = item => item.flavor_text ? '{flavor}' + curlyQuotes(item.flavor_text.replace('\n', '{lns}')) : '';
+	if (/^(fuse|room)Borderless$/.test(card.version) && shared.includes('(') && shared == lines[1][lines[1].length - 1]) {
+		card.text.reminder.text = format(shared);
+		lines.forEach(list => list.pop());
+		card.text.rules.text = format(lines[0].join('\n')) + flavor(face);
+	}
+	card.text.rules2.text = format(lines[1].join('\n')) + flavor(other);
+}
+//Divides the height of the text box among the levels of a class, by the length of their texts
+function fitClassLevels(texts) {
+	const weights = texts.map(text => text.length + 60);
+	const total = weights.reduce((sum, weight) => sum + weight, 0);
+	const available = 0.8368 - card.text.level0c.y - (texts.length - 1) * 0.0481;
+	[0, 1, 2, 3].forEach(i => document.querySelector('#class-height-' + i).value = i < texts.length ? Math.floor(scaleHeight(available * weights[i] / total)) : 0);
+	classEdited();
+}
+//The abilities of a saga creature that come after its last chapter have their own text box
+function splitSagaCreatureText(text) {
+	const lines = text.split('\n');
+	const lastChapter = lines.map(line => /^[IVX, ]+ — /.test(line)).lastIndexOf(true);
+	const isOther = (line, i) => lastChapter != -1 && i > lastChapter && !line.startsWith('•');
+	return {chapters:lines.filter((line, i) => !isOther(line, i)).join('\n'), others:lines.filter(isOther).join('\n')};
 }
 function parseMultiFacedCards(card) {
     let [frontFace, backFace] = card.card_faces ?? []
@@ -5089,7 +5131,7 @@ var pendingImportFace = null;
 function changeCardIndex() {
 	let cardToImport = scryfallCard[document.querySelector('#import-index').value];
 	// On frames with text boxes for both, the spell always belongs in the second ones, also when it's the one that was chosen
-	if (['adventure', 'omen', 'prepare'].includes(cardToImport.layout) && card.text?.title2 && /adventure|omen|prepare/i.test(card.version)) {
+	if (card.text?.title2 && (['adventure', 'omen', 'prepare'].includes(cardToImport.layout) && /adventure|omen|prepare/i.test(card.version) || ['split', 'flip'].includes(cardToImport.layout) && /^(split|fuse|room|aftermath|flip)Borderless$/.test(card.version))) {
 		const otherFace = getOtherFace(cardToImport);
 		if (otherFace && scryfallCard.indexOf(otherFace) < scryfallCard.indexOf(cardToImport)) {
 			cardToImport = otherFace;
@@ -5132,7 +5174,7 @@ function changeCardIndex() {
 			card.text[key].text = '';
 		});
 		// Also forget the spell of a previous adventure or prepare card, or it would return with the next frame that has room for it
-		['title2', 'type2', 'rules2', 'mana2', 'pt2'].forEach(key => savedTextContents[key] = '');
+		['title2', 'type2', 'rules2', 'mana2', 'pt2', 'rules3', 'pt3', 'level2', 'level3', 'levelup', 'prototype', 'mutate', 'case', 'reminder', ...[0, 1, 2, 3].flatMap(i => ['ability' + i, ...['a', 'b', 'c'].map(part => 'level' + i + part)])].forEach(key => savedTextContents[key] = '');
 		
 		// Restore descriptive texts
 		Object.keys(savedDescriptiveTexts).forEach(field => {
@@ -5220,7 +5262,7 @@ function changeCardIndex() {
 		if (!(cardToImport.layout === 'modal_dfc' && card.text?.flipsideType && card.text?.flipSideReminder) && card.text?.title2 && card.text?.mana2) {
 			card.text.title2.text = langFontCode + flipData.back.name;
 			// Skip importing back type for room cards AND battle cards
-			if (!cardToImport.type_line?.toLowerCase().includes('room')) {
+			if (card.text.type2 && !cardToImport.type_line?.toLowerCase().includes('room')) {
 				card.text.type2.text = langFontCode + flipData.back.type;
 			}
 			card.text.rules2.text = langFontCode + flipData.back.rules;
@@ -5246,7 +5288,7 @@ function changeCardIndex() {
 	}
 
 	// Handle Unique Layouts (Leveler, Prototype, Mutate, and Vanguard)
-	else if (['leveler', 'prototype', 'mutate', 'vanguard'].includes(cardToImport.layout) && ['leveler', 'prototype', 'mutate', 'vanguard'].includes(card.version)) {
+	else if (['leveler', 'prototype', 'mutate', 'vanguard'].includes(cardToImport.layout) && card.version.replace('Borderless', '') == cardToImport.layout) {
 		let uniqueData;
 		
 		if (cardToImport.layout === 'leveler') {
@@ -5494,8 +5536,17 @@ else if (card.version.includes('station') && isStationText(cardToImport.oracle_t
 
 		}
 	} else if (card.text.case) {
+		savedTextContents.rules = langFontCode + rulesText; //for a frame with a normal text box that is loaded later
 		rulesText = rulesText.replace(/(\r\n|\r|\n)/g, '//{bar}//');
 		card.text.case.text = langFontCode + rulesText;
+	} else if (!card.version.includes('station')) {
+		savedTextContents.rules = langFontCode + rulesText + (cardToImport.flavor_text ? '{flavor}' + curlyQuotes(cardToImport.flavor_text.replace(/\*/g, '').replace('\n', '{lns}')) : '');
+	}
+	if (/Borderless$/.test(card.version) && card.text.title2 && card.text.rules2) {
+		tidyTwoPartText(cardToImport);
+	}
+	if (!card.text.pt) {
+		savedTextContents.pt = cardToImport.power && cardToImport.toughness ? cardToImport.power + '/' + cardToImport.toughness : '';
 	}
 
 	if (card.text.pt) {
@@ -5550,13 +5601,13 @@ else if (card.version.includes('station') && isStationText(cardToImport.oracle_t
 		planeswalkerEdited();
 		balancePlaneswalkerAbilities();
 	} else if (card.version.includes('saga')) {
+		let sagaText = cardToImport.oracle_text;
 		if (card.text.rules2) {
-			const combinedText = [cardToImport.flavor_text, ...(cardToImport.keywords || [])]
-				.filter(Boolean)
-				.join('\n');
-			card.text.rules2.text = combinedText;
+			const parts = splitSagaCreatureText(sagaText);
+			sagaText = parts.chapters;
+			card.text.rules2.text = langFontCode + curlyQuotes(parts.others).replace(/\([^)]+\)/g, '{i}$&{/i}') + (cardToImport.flavor_text ? '{flavor}' + curlyQuotes(cardToImport.flavor_text.replace('\n', '{lns}')) : '');
 		}
-		const abilities = parseSagaAbilities(cardToImport.oracle_text);
+		const abilities = parseSagaAbilities(sagaText);
 		for (let i = 0; i < abilities.length; i++) {
 			card.text[`ability${i}`].text = abilities[i].ability.replace('(', '{i}(').replace(')', '){/i}');
 		}
@@ -5581,6 +5632,9 @@ else if (card.version.includes('station') && isStationText(cardToImport.oracle_t
 			card.text[`level${i}c`].text = ability.replace('(', '{i}(').replace(')', '){/i}');
 		}
 		card.class = {...card.class, abilities: abilities.map(a => a.cost).concat(Array.from({ length: 4 - abilities.length}, () => '')), count: abilities.length};
+		if (card.version == 'classBorderless') {
+			fitClassLevels(abilities.map(a => a.ability));
+		}
 	} else if (card.version.includes('battle')) {
 		card.text.defense.text = cardToImport.defense || '';
 	}
@@ -5993,7 +6047,7 @@ async function imageLocal(event, destination, otherParams) {
 }
 //Browsers may keep using old copies of the scripts after an update. Raise this number, and the ones in creator/index.html,
 //index.html and globalHTML/header.html, when scripts or styles change
-var scriptVersion = 32;
+var scriptVersion = 33;
 function loadScript(scriptPath) {
 	return new Promise((resolve, reject) => {
 	var script = document.createElement('script');
@@ -6056,6 +6110,8 @@ function processScryfallCard(card, responseCards) {
 	if ('card_faces' in card) {
 		card.card_faces.forEach(face => {
 			face.card_id = card.id; // tells which faces belong together
+			face.card_type_line = card.type_line; // in English and with both halves, like the keywords
+			face.card_keywords = card.keywords;
 			face.set = card.set;
 			face.rarity = card.rarity;
 			face.collector_number = card.collector_number;

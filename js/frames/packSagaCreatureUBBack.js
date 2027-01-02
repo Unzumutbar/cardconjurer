@@ -50,7 +50,7 @@ document.querySelector('#loadFrameVersion').onclick = async function() {
 	card.watermarkBounds = {x:0.3027, y:0.4748, width:0.3547, height:0.6767};
 	resetWatermark();
 	//text
-	if (card.text.reminder.text == "" || card.text.reminder.text == "{i}(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)") {
+	if (card.text.reminder?.text == "" || card.text.reminder.text == "{i}(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)") {
 		card.text.reminder.text = "{i}(As this Saga enters and after your draw step,//{right40}add a lore counter. Sacrifice after III.)";
 	}
 	loadTextOptions({

@@ -39,6 +39,7 @@ function getCardClass() {
 		switch (card.version) {
 			case 'classStoneCutterDeluxe': return {x: 0.5240, width: 0.400};
 			case 'classOilSlick': return {x: 0.504, width: 0.418};
+			case 'classBorderless': return {x: 757/1500, width: 632/1500};
 			case 'class': return {x: 0.5014, width: 0.422};
 			default: return { x: 0.5014, width: 0.422};
 		}
@@ -48,6 +49,7 @@ function getHeaderPath() {
 	switch (card.version) {
 		case 'classStoneCutterDeluxe': return '/img/frames/custom/stoneCutter/stoneCutterDeluxe/class/headerGold.png';
 		case 'classOilSlick': return '/img/frames/m15/oilslick/class/header.png';
+		case 'classBorderless': return '/img/frames/class/borderless/header.png';
 		case 'class': return '/img/frames/class/header.png';
 		default: return '/img/frames/class/header.png';
 	}

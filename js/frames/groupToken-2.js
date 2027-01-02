@@ -8,6 +8,7 @@ loadFramePacks([
 	{name:'Short (Borderless (Alt))', value:'TokenBorderlessShort'},
 	{name:'Monarch Token', value:'TokenMonarch'},
 	{name:'Marker Card', value:'TokenMarker'},
+	{name:'Marker Card (Borderless)', value:'TokenMarkerBorderless'},
 	{name:'Initiative Token', value:'TokenInitiative'},
 	{name:'Day/Night Marker', value:'TokenDayNight'},
 	{name:'Planeswalker Emblems', value:'Emblem'},
