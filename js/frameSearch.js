@@ -345,6 +345,8 @@ const frameNames = new Map ([
 	['Pride - Modal DFC (Borderless)', 'PrideModalBorderless'],
 	['Pride - Modal DFC (Borderless (Alt))', 'PrideModalBorderlessAlt'],
 	['Pride - ZNR Expeditions (2020)', 'PrideExpeditionZNR'],
+	['Pride - ZNR Expeditions (2020) (Borderless)', 'PrideExpeditionZNRBorderless'],
+	['Pride - ZNR Expeditions (2020) (Borderless, More Stone)', 'PrideExpeditionZNRBorderlessStone'],
 	['Pride - BFZ Expeditions (2015)', 'PrideExpeditionBFZ'],
 	['Pride - Mystical Archive (STA)', 'PrideMysticalArchive'],
 	['Pride - Transform (ZNR Expeditions (2020))', 'PrideTransformExpeditionZNR'],

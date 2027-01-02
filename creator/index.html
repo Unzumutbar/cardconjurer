@@ -844,7 +844,15 @@
 							<h5 class='padding margin-bottom input-description'>Save your current card</h5>
 							<button class='input margin-bottom' onclick='saveCard();'>Save Card</button>
 							<h5 class='padding margin-bottom input-description'>Load a saved card</h5>
-							<select id='load-card-options' class='input margin-bottom' type='text' onchange='loadCard(this.value);' aria-label='Load a saved card'></select>
+							<div class='input-grid margin-bottom'>
+								<input id='saved-card-search' class='input' type='text' placeholder='Search saved cards...' oninput='showSavedCards();' aria-label='Search saved cards'>
+								<select id='saved-card-sort' class='input' onchange='setSavedCardSort(this.value);' aria-label='Sort saved cards'>
+									<option value='name'>Sort by name</option>
+									<option value='date'>Sort by last saved</option>
+								</select>
+							</div>
+							<select id='load-card-options' class='input' size='10' onchange='loadCard(this.value);' aria-label='Load a saved card'></select>
+							<h5 id='saved-card-count' class='padding margin-bottom input-description'></h5>
 							<h5 class='padding margin-bottom input-description'>Delete selected card</h5>
 							<button class='input' onclick='deleteCard();'>Delete Card</button>
 						</div>
@@ -942,6 +950,8 @@
 							<option value="PrideBorderlessAltColorTitlePrideBorder">Pride Borderless (Alt) (Colored Title) + Pride Border</option>
 							<option value="PrideExpeditionZNR">Pride ZNR Expeditions (2020) (Colored Title)</option>
 							<option value="PrideExpeditionZNRPrideBorder">Pride ZNR Expeditions (2020) (Colored Title) + Pride Border</option>
+							<option value="PrideExpeditionZNRBorderless">Pride ZNR Expeditions (2020) (Borderless) (Colored Title)</option>
+							<option value="PrideExpeditionZNRBorderlessStone">Pride ZNR Expeditions (2020) (Borderless, More Stone) (Colored Title)</option>
 							<option value="PrideExpeditionBFZ">Pride BFZ Expeditions (2015) (Colored Title)</option>
 							<option value="PrideExpeditionBFZPrideBorder">Pride BFZ Expeditions (2015) (Colored Title) + Pride Border</option>
 							<option value="PrideMysticalArchive">Pride Mystical Archive (STA) (Colored Title)</option>
@@ -951,6 +961,19 @@
 						
 						<!-- <button class='input' onclick='autoFrame("M15");'>M15</button>
 						<button class='input' onclick='autoFrame("UB");'>Universes Beyond</button> -->
+						<button class='input' onclick='applyAutoFrame();' title='Builds the chosen frame for the current card, for example after you loaded a saved one'>Apply frame now</button>
+					</div>
+					<div class='padding'>
+						<h5 class='margin-bottom input-description'>Frame color (for tokens or other colors than the mana cost; choose several for multicolored)</h5>
+						<div id='frame-colors'>
+							<button class='input selected' data-color='auto' onclick='toggleFrameColor("auto");' title='Use the colors of the mana cost, or of the abilities for lands' aria-pressed='true'>Automatic</button>
+							<button class='input' data-color='W' onclick='toggleFrameColor("W");' title='White' aria-label='White' aria-pressed='false'><img src='/img/manaSymbols/w.svg' alt=''></button>
+							<button class='input' data-color='U' onclick='toggleFrameColor("U");' title='Blue' aria-label='Blue' aria-pressed='false'><img src='/img/manaSymbols/u.svg' alt=''></button>
+							<button class='input' data-color='B' onclick='toggleFrameColor("B");' title='Black' aria-label='Black' aria-pressed='false'><img src='/img/manaSymbols/b.svg' alt=''></button>
+							<button class='input' data-color='R' onclick='toggleFrameColor("R");' title='Red' aria-label='Red' aria-pressed='false'><img src='/img/manaSymbols/r.svg' alt=''></button>
+							<button class='input' data-color='G' onclick='toggleFrameColor("G");' title='Green' aria-label='Green' aria-pressed='false'><img src='/img/manaSymbols/g.svg' alt=''></button>
+							<button class='input' data-color='C' onclick='toggleFrameColor("C");' title='Colorless' aria-label='Colorless' aria-pressed='false'><img src='/img/manaSymbols/c.svg' alt=''></button>
+						</div>
 					</div>
 					<div class='padding input-grid'>
 						<label class='checkbox-container input' title='For printing. Works with every frame in the list'>Add a 1/8th inch margin
@@ -1160,9 +1183,9 @@
 	-->
 
 	</div>
-	<script defer src='/js/autoFrame.js?v=27'></script>
-	<script defer src='/js/cardStorage.js?v=27'></script>
-	<script defer src='/js/creator-23.js?v=27'></script>
-	<script defer src='/js/batch.js?v=27'></script>
-	<script defer src='/js/frameSearch.js?v=27'></script>
+	<script defer src='/js/autoFrame.js?v=30'></script>
+	<script defer src='/js/cardStorage.js?v=30'></script>
+	<script defer src='/js/creator-23.js?v=30'></script>
+	<script defer src='/js/batch.js?v=30'></script>
+	<script defer src='/js/frameSearch.js?v=30'></script>
 <!-- END OF CONTENT -->

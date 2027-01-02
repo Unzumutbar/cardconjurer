@@ -1647,6 +1647,10 @@ var autoFrameImport = null;
 function autoFrame() {
 	autoFrameImport = pendingImportFace;
 	pendingImportFace = null;
+	if (autoFrameImport) {
+		// for cards without a mana cost, like tokens
+		card.importedColors = autoFrameImport.colors;
+	}
 	var frame = document.querySelector('#autoFrame').value;
 	if (frame == 'false') { autoFramePack = null; return; }
 	// cancels builds that are still running, since the card may need a different kind of frame now
@@ -1736,6 +1740,14 @@ function autoFrame() {
 		// ----------------------------------------------------------------
 		// For non-lands, extract colors from mana cost (W, U, B, R, G)
 		colors = [...new Set(card.text.mana.text.toUpperCase().split('').filter(char => ['W', 'U', 'B', 'R', 'G'].includes(char)))];
+		// Tokens (and a few other cards) have no mana cost: use the colors from the import
+		if (colors.length == 0 && card.importedColors && card.text.mana.text.trim() == '') {
+			colors = [...card.importedColors];
+		}
+	}
+	// The colors chosen under "Frame color" replace the detected ones
+	if (card.frameColors) {
+		colors = [...card.frameColors];
 	}
 
 	// ----------------------------------------------------------------
@@ -2027,9 +2039,12 @@ var boxTopperShortExtension = {name:'Box Topper Extension (Short)', src:'/img/fr
 var borderlessBottomBarExtension = {name:'Borderless Extension (Bottom Bar)', src:'/img/frames/margins/borderlessBottomBarExtension.png', masks:[], bounds:{x:-0.044, y:-1/35, width:1.088, height:37/35}};
 // margin: 'pride' adds the Pride Borderless Extension, 'black' the Black Extension, 'bottomBar' the
 // Borderless Extension (Bottom Bar), 'prideBordered' the Pride Extension for frames with a full border,
+// 'znrBorderless' and 'znrBorderlessStone' the ones that continue the lines of these frames,
 // 'mystical' and 'mysticalPride' the Mystical Archive ones, 'none' no extension, anything else the regular Borderless Extension.
 // They replace each other, so switching between options doesn't stack them.
 var prideBorderedExtension = {name:'Pride Extension', src:'/img/frames/margins/prideBorderExtension.png', masks:[], bounds:{x:-0.044, y:-1/35, width:1.088, height:37/35}};
+var prideZNRExtension = {name:'Pride ZNR Borderless Extension', src:'/img/frames/expedition/znr/prideBorderless/margin.png', masks:[], bounds:{x:-0.044, y:-1/35, width:1.088, height:37/35}};
+var prideZNRStoneExtension = {name:'Pride ZNR Borderless Extension (More Stone)', src:'/img/frames/expedition/znr/prideBorderlessStone/margin.png', masks:[], bounds:{x:-0.044, y:-1/35, width:1.088, height:37/35}};
 var prideMysticalExtension = {name:'Pride Mystical Archive Extension', src:'/img/frames/mysticalArchive/pride/margin.png', masks:[], bounds:{x:-0.044, y:-1/35, width:2186/2010, height:2974/2814}};
 var prideMysticalBorderExtension = {name:'Pride Mystical Archive Extension (Pride Border)', src:'/img/frames/mysticalArchive/pride/marginPrideBorder.png', masks:[], bounds:{x:-0.044, y:-1/35, width:2186/2010, height:2974/2814}};
 // If the margin is switched off, they are removed instead, unless the margin was added by hand.
@@ -2038,7 +2053,7 @@ function prideAddExtension(frames, margin, keepManual = false) {
 	if (!hasAutoMargin() && card.margins) {
 		return;
 	}
-	var extensions = {boxTopper:boxTopperExtension, boxTopperShort:boxTopperShortExtension, regular:prideBorderlessExtension, pride:pridePrideBorderlessExtension, black:blackExtension, blackLandscape:blackExtensionLandscape, regularLandscape:borderlessExtensionLandscape, bottomBar:borderlessBottomBarExtension, prideBordered:prideBorderedExtension, mystical:prideMysticalExtension, mysticalPride:prideMysticalBorderExtension};
+	var extensions = {boxTopper:boxTopperExtension, boxTopperShort:boxTopperShortExtension, regular:prideBorderlessExtension, pride:pridePrideBorderlessExtension, black:blackExtension, blackLandscape:blackExtensionLandscape, regularLandscape:borderlessExtensionLandscape, bottomBar:borderlessBottomBarExtension, prideBordered:prideBorderedExtension, znrBorderless:prideZNRExtension, znrBorderlessStone:prideZNRStoneExtension, mystical:prideMysticalExtension, mysticalPride:prideMysticalBorderExtension};
 	var wanted = margin == 'none' || !hasAutoMargin() ? null : (extensions[margin] || prideBorderlessExtension);
 	// the margins in the card's colors are added again when needed
 	for (var i = frames.length - 1; i >= 0; i --) {
@@ -2227,7 +2242,7 @@ function prideFaceLayers(info, pips) {
 	}
 	// planeswalkers have a higher title bar, and other layouts another type line
 	var titleOffset = card.version.includes('planeswalker') ? -27.3/2100 : 0;
-	var pipOffset = {planeswalkerBorderless:-8, planeswalkerTallBorderless:-146, prideTokenBorderless:234, sagaPrideBorderless:593, sagaNeoSamurai:593, prideExpeditionZNR:532, prideExpeditionBFZ:532, expeditionZNR:532, expeditionBFZ:532}[card.version] || 0;
+	var pipOffset = {planeswalkerBorderless:-8, planeswalkerTallBorderless:-146, prideTokenBorderless:234, sagaPrideBorderless:593, sagaNeoSamurai:593, prideExpeditionZNR:532, prideExpeditionZNRBorderless:532, prideExpeditionZNRBorderlessStone:532, prideExpeditionBFZ:532, expeditionZNR:532, expeditionBFZ:532}[card.version] || 0;
 	var folder = '/img/frames/m15/prideDFC/';
 	var badgeBounds = {x:30/1500, y:76/2100 + titleOffset, width:200/1500, height:170/2100};
 	if (info.modal) {
@@ -2292,7 +2307,7 @@ async function autoPridePlaneswalkerFrame(colors, mana_cost, type_line, pack, co
 		return; // a newer update has taken over
 	}
 	prideFaceText(info);
-	if (colors.length == 0 && info.side == 'back' && info.colors) {
+	if (!card.frameColors && colors.length == 0 && info.side == 'back' && info.colors) {
 		colors = info.colors; // back sides have no mana cost: use the colors from the import
 	}
 	var faceLayers = prideFaceLayers(info, prideFacePips(info));
@@ -2398,7 +2413,7 @@ async function autoPrideBorderlessFrame(colors, mana_cost, type_line, power, alt
 		sagaEdited(); // the margin resized the canvas the chapters are drawn on
 	}
 	prideFaceText(info, !alt);
-	if (colors.length == 0 && info.side == 'back' && info.colors) {
+	if (!card.frameColors && colors.length == 0 && info.side == 'back' && info.colors) {
 		colors = info.colors; // back sides have no mana cost: use the colors from the import
 	}
 	if (alt) {
@@ -2499,6 +2514,8 @@ async function autoPrideBorderlessFrame(colors, mana_cost, type_line, power, alt
 var prideExpeditionTitle = {x:0, y:90/2100, width:1, height:146/2100};
 var prideShowcaseFrames = {
 	PrideExpeditionZNR: {version:'prideExpeditionZNR', folder:'/img/frames/expedition/znr/pride/', expedition:true, titleBounds:prideExpeditionTitle, reversePTY:0.777, margin:'black', prideMargin:'prideBordered'},
+	PrideExpeditionZNRBorderless: {version:'prideExpeditionZNRBorderless', folder:'/img/frames/expedition/znr/pride/', frame:'/img/frames/expedition/znr/prideBorderless/pride.png', borderless:true, expedition:true, titleBounds:prideExpeditionTitle, reversePTY:0.777, margin:'znrBorderless'},
+	PrideExpeditionZNRBorderlessStone: {version:'prideExpeditionZNRBorderlessStone', folder:'/img/frames/expedition/znr/pride/', frame:'/img/frames/expedition/znr/prideBorderlessStone/pride.png', borderless:true, expedition:true, titleBounds:prideExpeditionTitle, reversePTY:0.777, margin:'znrBorderlessStone'},
 	PrideExpeditionBFZ: {version:'prideExpeditionBFZ', folder:'/img/frames/expedition/bfz/pride/', expedition:true, titleBounds:prideExpeditionTitle, reversePTY:0.769, margin:'black', prideMargin:'prideBordered'},
 	PrideMysticalArchive: {version:'prideMysticalArchive', folder:'/img/frames/mysticalArchive/pride/', titleBounds:{x:0, y:126/2814, width:1, height:180/2814}, reversePTY:0.842, margin:'mystical', prideMargin:'mysticalPride'},
 	ExpeditionZNR: {plain:'znr', pack:'ExpeditionZNR-1', version:'expeditionZNR', expedition:true, reversePTY:0.777, margin:'black'},
@@ -2546,7 +2563,7 @@ async function autoPrideShowcaseBuild(frame, pack, prideBorder, colors) {
 		return; // another option was chosen in the meantime
 	}
 	prideFaceText(info);
-	if (colors.length == 0 && info.side == 'back' && info.colors) {
+	if (!card.frameColors && colors.length == 0 && info.side == 'back' && info.colors) {
 		colors = info.colors; // back sides have no mana cost: use the colors from the import
 	}
 	// the badge covers the end of the title bar completely, so no cutout is needed
@@ -2577,7 +2594,10 @@ async function autoPrideShowcaseBuild(frame, pack, prideBorder, colors) {
 		}
 	}
 	if (type.includes('Legendary')) {
-		if (config.expedition) {
+		if (config.borderless) {
+			add('Pride Legend Crown (Floating)', '/img/frames/m15/crowns/m15CrownPrideFloating.png', {x:0.0307, y:0.0191, width:0.9387, height:0.1024});
+			add('Legend Crown Outline', '/img/frames/m15/crowns/m15CrownFloatingOutline.png', {x:0.028, y:0.0172, width:0.944, height:0.1062});
+		} else if (config.expedition) {
 			add('Pride Legend Crown', '/img/frames/m15/crowns/m15CrownPride.png', {x:0.0274, y:0.0191, width:0.9454, height:0.1667});
 			add(prideBorder ? 'Pride Legend Crown Border Cover' : 'Legend Crown Border Cover', prideBorder ? '/img/frames/m15/crowns/pridered.png' : '/img/black.png', {x:0.0394, y:0.0277, width:0.9214, height:0.0177});
 		} else {
@@ -2586,7 +2606,7 @@ async function autoPrideShowcaseBuild(frame, pack, prideBorder, colors) {
 	}
 	var titleLetter = config.expedition && letter == 'A' ? 'C' : letter; // the Expeditions have no artifact version
 	add(showcaseColorNames[titleLetter] + ' Title', config.folder + 'title' + titleLetter + '.png', config.titleBounds);
-	add(prideBorder ? 'Pride Frame (Pride Border)' : 'Pride Frame', config.folder + (prideBorder ? 'pridePrideBorder' : 'pride') + '.png');
+	add(prideBorder ? 'Pride Frame (Pride Border)' : 'Pride Frame', config.frame || config.folder + (prideBorder ? 'pridePrideBorder' : 'pride') + '.png');
 	await showcaseApplyLayers(layers);
 }
 
@@ -2750,7 +2770,7 @@ function autoBorderlessMarginFrame(frame, colors) {
 	}
 	var backInfo = special == 'saga' ? getTransformInfo() : faceInfo; // a saga can be the back side itself
 	var spree = alt && !token && !special && !faceInfo.side && isBorderlessSpree();
-	if (colors.length == 0 && backInfo.side == 'back' && backInfo.colors) {
+	if (!card.frameColors && colors.length == 0 && backInfo.side == 'back' && backInfo.colors) {
 		colors = backInfo.colors; // back sides have no mana cost: use the colors from the import
 	}
 	autoBorderlessMarginBuild(colors, card.text.mana.text, type, alt, token, pack, special, faceInfo, spree);
@@ -3354,7 +3374,7 @@ async function autoShowcaseMarginBuild(frame, colors) {
 	}
 
 	// back sides have no mana cost: use the colors from the import
-	if (colors.length == 0 && info.side == 'back' && info.colors) {
+	if (!card.frameColors && colors.length == 0 && info.side == 'back' && info.colors) {
 		colors = info.colors;
 	}
 	// a color indicator needs room in front of the type text
@@ -3588,7 +3608,7 @@ async function autoNeoSamuraiBuild(frame, kind, colors) {
 		return; // a newer update has taken over
 	}
 	// back sides have no mana cost: use the colors from the import
-	if (colors.length == 0 && info.side == 'back' && info.colors) {
+	if (!card.frameColors && colors.length == 0 && info.side == 'back' && info.colors) {
 		colors = info.colors;
 	}
 	var spree = kind == 'normal' && isBorderlessSpree();

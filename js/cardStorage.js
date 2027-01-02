@@ -14,6 +14,26 @@ const cardStorage = (() => {
 	};
 	const setOldKeys = keys => localStorage.setItem('cardKeys', JSON.stringify(keys.sort()));
 
+	// When the cards were saved, for sorting them. Cards from before this was remembered have no date.
+	const savedDates = () => {
+		try {
+			return JSON.parse(localStorage.getItem('cardDates')) || {};
+		} catch (error) {
+			return {};
+		}
+	};
+	function changeSavedDates(keys, date) {
+		try {
+			const dates = savedDates();
+			keys.forEach(key => {
+				if (date) {dates[key] = date;} else {delete dates[key];}
+			});
+			localStorage.setItem('cardDates', JSON.stringify(dates));
+		} catch (error) {
+			console.error('Could not remember when the card was saved:', error); //the card itself is saved
+		}
+	}
+
 	function open() {
 		return new Promise((resolve, reject) => {
 			const request = indexedDB.open('cardconjurer', 1);
@@ -86,6 +106,7 @@ const cardStorage = (() => {
 			await ready;
 			return database ? (await run('readonly', store => store.getAllKeys())).sort() : oldKeys();
 		},
+		savedDates,
 		// Resolves to null if there is no such card
 		async get(key) {
 			await ready;
@@ -98,9 +119,11 @@ const cardStorage = (() => {
 			if (!database) {
 				localStorage.setItem(key, data);
 				if (!oldKeys().includes(key)) {setOldKeys([...oldKeys(), key]);}
+				changeSavedDates([key], Date.now());
 				return;
 			}
 			await run('readwrite', store => {store.put(data, key);}, {durability:'strict'});
+			changeSavedDates([key], Date.now());
 			if (!persistRequested) {
 				//ask the browser not to clear the cards when the disk gets full
 				persistRequested = true;
@@ -112,9 +135,11 @@ const cardStorage = (() => {
 			if (!database) {
 				keys.forEach(key => localStorage.removeItem(key));
 				setOldKeys(oldKeys().filter(key => !keys.includes(key)));
+				changeSavedDates(keys);
 				return;
 			}
 			await run('readwrite', store => {keys.forEach(key => store.delete(key));});
+			changeSavedDates(keys);
 		}
 	};
 })();

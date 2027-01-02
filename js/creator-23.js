@@ -839,6 +839,8 @@ function cardFrameProperties(colors, manaCost, typeLine, power, style) {
 			pt = 'V';
 		} else if (typeTitle == 'L') {
 			pt = 'C';
+		} else if (typeLine.includes('Land')) {
+			pt = typeTitle[0]; //there are no P/T boxes for lands
 		} else {
 			pt = typeTitle;
 		}
@@ -4186,6 +4188,41 @@ function setAutoFrame() {
 
 	autoFrame();
 }
+//Builds the chosen frame again, as if it had just been chosen (for example for a card that was loaded)
+function applyAutoFrame() {
+	if (document.querySelector('#autoFrame').value == 'false') {
+		notify('Choose a frame under "Automatically update frame" first.', 5);
+		return;
+	}
+	autoFramePack = null; //the card may have another layout than the last automatic frame
+	setAutoFrame();
+}
+//"Frame color": card.frameColors are the chosen colors ([] for colorless), without it they are detected automatically
+function toggleFrameColor(color) {
+	var colors = card.frameColors || [];
+	if (color == 'auto') {
+		delete card.frameColors;
+	} else if (color == 'C') {
+		card.frameColors = [];
+	} else {
+		colors = ['W', 'U', 'B', 'R', 'G'].filter(other => colors.includes(other) != (other == color));
+		if (colors.length) {
+			card.frameColors = colors;
+		} else {
+			delete card.frameColors;
+		}
+	}
+	showFrameColors();
+	autoFrame();
+}
+function showFrameColors() {
+	document.querySelectorAll('#frame-colors button').forEach(button => {
+		var color = button.dataset.color;
+		var selected = !card.frameColors ? color == 'auto' : (card.frameColors.length ? card.frameColors.includes(color) : color == 'C');
+		button.classList.toggle('selected', selected);
+		button.setAttribute('aria-pressed', selected);
+	});
+}
 function setAutoFrameMargin() {
 	localStorage.setItem('autoFrameMargin', document.querySelector('#autoFrameMargin').checked);
 	document.querySelector('#batch-margin').checked = document.querySelector('#autoFrameMargin').checked;
@@ -5047,6 +5084,12 @@ function changeCardIndex() {
 		}
 	}
 	pendingImportFace = cardToImport;
+	//the chosen frame color belongs to the previous card (but the import can be repeated for the same one)
+	if (card.importedName != cardToImport.name) {
+		delete card.frameColors;
+		showFrameColors();
+	}
+	card.importedName = cardToImport.name;
 	// Add debug logging for card Layout detection
 	console.log('Card layout:', cardToImport.layout);
 	console.log('Card version:', card.version);
@@ -5608,14 +5651,30 @@ else if (card.version.includes('station') && isStationText(cardToImport.oracle_t
 	}
 }
 async function loadAvailableCards() {
-	var cardKeys = await cardStorage.keys();
-	document.querySelector('#load-card-options').innerHTML = '<option selected="selected" disabled value="">None selected</option>';
-	cardKeys.forEach(item => {
-		var cardKeyOption = document.createElement('option');
-		cardKeyOption.textContent = item;
-		cardKeyOption.value = item;
-		document.querySelector('#load-card-options').appendChild(cardKeyOption);
-	});
+	savedCardKeys = await cardStorage.keys();
+	showSavedCards();
+}
+var savedCardKeys = [];
+//Lists the saved cards whose names contain every word of the search, and keeps the selected one selected
+function showSavedCards() {
+	var simplify = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+	var words = simplify(document.querySelector('#saved-card-search').value).split(/\s+/).filter(word => word);
+	var keys = savedCardKeys.filter(key => words.every(word => simplify(key).includes(word)));
+	if (document.querySelector('#saved-card-sort').value == 'date') {
+		var dates = cardStorage.savedDates();
+		keys.sort((a, b) => (dates[b] || 0) - (dates[a] || 0) || a.localeCompare(b));
+	} else {
+		keys.sort((a, b) => a.localeCompare(b, undefined, {numeric:true}));
+	}
+	var list = document.querySelector('#load-card-options');
+	var selectedKey = list.value;
+	list.replaceChildren(...keys.map(key => new Option(key, key)));
+	list.value = keys.includes(selectedKey) ? selectedKey : '';
+	document.querySelector('#saved-card-count').textContent = !savedCardKeys.length ? 'No saved cards yet' : (words.length ? keys.length + ' of ' : '') + savedCardKeys.length + ' saved card' + (savedCardKeys.length == 1 ? '' : 's');
+}
+function setSavedCardSort(value) {
+	localStorage.setItem('savedCardSort', value);
+	showSavedCards();
 }
 function importChanged() {
 	var unique = document.querySelector('#importAllPrints').checked ? 'prints' : '';
@@ -5655,9 +5714,7 @@ async function saveCard(saveFromFile) {
 	}
 	try {
 		await cardStorage.set(cardKey, cardToSave);
-		if (!cardKeys.includes(cardKey)) {
-			await loadAvailableCards();
-		}
+		await loadAvailableCards();
 		return cardKey;
 	} catch (error) {
 		console.error(error);
@@ -5678,6 +5735,7 @@ async function loadCard(selectedCardKey, cardData) {
 	//clear the existing card, then replace it with the new JSON
 	card = {};
 	card = loadedCard;
+	showFrameColors();
 	rotatePreview();
 	//if the card was loaded properly...
 	if (card) {
@@ -5923,7 +5981,7 @@ async function imageLocal(event, destination, otherParams) {
 }
 //Browsers may keep using old copies of the scripts after an update. Raise this number, and the ones in creator/index.html,
 //index.html and globalHTML/header.html, when scripts or styles change
-var scriptVersion = 27;
+var scriptVersion = 30;
 function loadScript(scriptPath) {
 	return new Promise((resolve, reject) => {
 	var script = document.createElement('script');
@@ -6324,5 +6382,6 @@ bindInputs('#show-guidelines', '#show-guidelines-2', true);
 // Load / init whatever
 loadScript('/js/frames/groupStandard-3.js');
 loadScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
+document.querySelector('#saved-card-sort').value = localStorage.getItem('savedCardSort') == 'date' ? 'date' : 'name';
 loadAvailableCards();
 initDraggableArt();

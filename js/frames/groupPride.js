@@ -15,6 +15,8 @@ loadFramePacks([
 	{name:'Modal DFC (Borderless)', value:'PrideModalBorderless'},
 	{name:'Modal DFC (Borderless (Alt))', value:'PrideModalBorderlessAlt'},
 	{name:'ZNR Expeditions (2020)', value:'PrideExpeditionZNR'},
+	{name:'ZNR Expeditions (2020) (Borderless)', value:'PrideExpeditionZNRBorderless'},
+	{name:'ZNR Expeditions (2020) (Borderless, More Stone)', value:'PrideExpeditionZNRBorderlessStone'},
 	{name:'BFZ Expeditions (2015)', value:'PrideExpeditionBFZ'},
 	{name:'Mystical Archive (STA)', value:'PrideMysticalArchive'},
 	{name:'Transform (ZNR Expeditions (2020))', value:'PrideTransformExpeditionZNR'},

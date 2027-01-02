@@ -569,6 +569,27 @@ textarea.input {
 	max-height: 20rem;
 	transition: height 0s;
 }
+/*Frame color*/
+#frame-colors {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+}
+#frame-colors button {
+	width: auto;
+	flex: 1 1 3rem;
+}
+#frame-colors button[data-color=auto] {
+	flex-grow: 3;
+}
+#frame-colors button.selected {
+	border-bottom: 0.25rem solid var(--color-selected);
+}
+#frame-colors img {
+	display: block;
+	height: 1.5rem;
+	margin: auto;
+}
 /*Checkboxes*/
 .checkbox-container {
 	display: block;
