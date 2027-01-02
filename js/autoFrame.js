@@ -1659,6 +1659,17 @@ function autoFrame() {
 	showcaseBuildCount ++;
 	standardBuildCount ++;
 
+	// The textless Pride layout has no rules text, but lands get their colors from it
+	if (card.text.rules) {
+		delete card.textlessRules;
+	} else if (card.version == PRIDE_TEXTLESS_VERSION) {
+		if (autoFrameImport || card.textlessRules == undefined) {
+			card.textlessRules = savedTextContents.rules || '';
+		} else {
+			savedTextContents.rules = card.textlessRules; // for a layout with rules text that is loaded later
+		}
+	}
+
 	var colors = [];
 	
 	// ----------------------------------------------------------------
@@ -1667,7 +1678,7 @@ function autoFrame() {
 	// For lands, we detect colors from rules text (mana abilities, basic land types)
 	if (card.text.type.text.toLowerCase().includes('land')) {
 		// (sagas have their rules text in chapters)
-		var rules = card.text.rules ? card.text.rules.text : [0, 1, 2, 3].map(i => card.text['ability' + i] ? card.text['ability' + i].text : '').join('\n');
+		var rules = card.text.rules ? card.text.rules.text : card.version == PRIDE_TEXTLESS_VERSION ? card.textlessRules : [0, 1, 2, 3].map(i => card.text['ability' + i] ? card.text['ability' + i].text : '').join('\n');
 		
 		// Strip flavor text to avoid false positives
 		var flavorIndex = rules.indexOf('{flavor}');
@@ -1756,6 +1767,10 @@ function autoFrame() {
 	
 	// Pride tokens: textless or with the short text box
 	if (autoPrideTokenFrame(frame, colors)) {
+		return;
+	}
+	// Pride frame without a text box
+	if (autoPrideTextlessFrame(frame, colors)) {
 		return;
 	}
 	// Pride options have their own builder (see the end of this file)
@@ -2086,7 +2101,7 @@ function prideAddExtension(frames, margin, keepManual = false) {
 // Borderless (Alt) layout: default type line width, and the one some Pride options use (in pixels)
 var prideAltTypeWidthDefault = 0.8292;
 function prideSetTypeWidth(typeWidth) {
-	if (!card.text.type || !['borderless', 'prideTokenBorderless', 'prideTokenTextlessBorderlessAlt', 'sagaPrideBorderless', 'genericShowcase', 'tokenBorderlessShort', 'tokenShowcaseShort', 'sagaBorderless', 'sagaBorderlessDFC', 'adventureBorderless', 'prepareBorderless', 'omenBorderless', 'stationBorderless', 'classBorderless', 'caseBorderless', 'sagaCreatureBorderless', 'levelerBorderless', 'prototypeBorderless', 'mutateBorderless'].includes(card.version)) {
+	if (!card.text.type || !['borderless', 'prideTokenBorderless', 'prideTokenTextlessBorderlessAlt', 'prideTextlessBorderless', 'sagaPrideBorderless', 'genericShowcase', 'tokenBorderlessShort', 'tokenShowcaseShort', 'sagaBorderless', 'sagaBorderlessDFC', 'adventureBorderless', 'prepareBorderless', 'omenBorderless', 'stationBorderless', 'classBorderless', 'caseBorderless', 'sagaCreatureBorderless', 'levelerBorderless', 'prototypeBorderless', 'mutateBorderless'].includes(card.version)) {
 		return;
 	}
 	if (typeWidth) {
@@ -2557,7 +2572,7 @@ function autoPrideTokenFrame(frame, colors) {
 
 function prideTokenHasText(imported) {
 	// (a layout without rules text: the import has remembered it)
-	var text = card.text.rules ? card.text.rules.text : (imported && savedTextContents.rules || '');
+	var text = card.text.rules ? card.text.rules.text : card.version == PRIDE_TEXTLESS_VERSION ? card.textlessRules : (imported && savedTextContents.rules || '');
 	return text.replace(/\{[^}]*\}/g, match => /^\{(flavor|oldflavor|divider|bar|lns|\/?i|\/?bold|font\w*|left\d*|right\d*|up\d*|down\d*)\}$/i.test(match) ? '' : match).trim() != '';
 }
 
@@ -2621,6 +2636,24 @@ async function autoPrideTokenBuild(colors) {
 
 	var type = card.text.type.text;
 	var properties = cardFrameProperties([...colors], card.text.mana.text, type, card.text.pt.text, 'Borderless');
+	var folder = '/img/frames/token/textless-borderless/prideAlt/';
+	prideTokenTopFrames(frames, type, properties, 1861/2100);
+	if (hasText) {
+		// without the black border, and the title bar on its own
+		var parts = '/img/frames/m15/borderless/prideToken/';
+		['Pinline', 'Type', 'Rules', 'Title'].forEach(name => frames.push({name:'Pride Frame', src:parts + 'pride.png', masks:[{src:name == 'Title' ? '/img/frames/m15/regular/m15MaskTitle.png' : parts + 'mask' + name + '.png', name:name}]}));
+	} else {
+		frames.push({name:'Pride Frame', src:folder + 'pride.png', masks:[]});
+	}
+
+	card.frames = frames;
+	card.frames.reverse();
+	await card.frames.forEach(item => addFrame([], item));
+	card.frames.reverse();
+}
+
+// Adds the legend crown, the P/T box and the title bar in the card's colors (two colors: the first one on the left)
+function prideTokenTopFrames(frames, type, properties, ptY) {
 	var letterOf = color => color.toUpperCase() == 'ML' ? 'M' : color[0].toUpperCase();
 	var folder = '/img/frames/token/textless-borderless/prideAlt/';
 	if (type.includes('Legendary')) {
@@ -2635,7 +2668,7 @@ async function autoPrideTokenBuild(colors) {
 	}
 	if (properties.pt) {
 		var ptLetter = properties.pt == 'V' ? 'V' : letterOf(properties.pt);
-		frames.push({name:(showcaseColorNames[ptLetter] || 'Vehicle') + ' Power/Toughness', src:'/img/frames/m15/borderless/pt/' + ptLetter.toLowerCase() + '.png', masks:[], bounds:{x:1146/1500, y:1861/2100, width:274/1500, height:140/2100}});
+		frames.push({name:(showcaseColorNames[ptLetter] || 'Vehicle') + ' Power/Toughness', src:'/img/frames/m15/borderless/pt/' + ptLetter.toLowerCase() + '.png', masks:[], bounds:{x:1146/1500, y:ptY, width:274/1500, height:140/2100}});
 	}
 	// the title bars are translucent, so each one clears what is below it first
 	var addTitle = (letter, masks) => {
@@ -2648,13 +2681,57 @@ async function autoPrideTokenBuild(colors) {
 	} else {
 		addTitle(letterOf(properties.typeTitle), []);
 	}
-	if (hasText) {
-		// without the black border, and the title bar on its own
-		var parts = '/img/frames/m15/borderless/prideToken/';
-		['Pinline', 'Type', 'Rules', 'Title'].forEach(name => frames.push({name:'Pride Frame', src:parts + 'pride.png', masks:[{src:name == 'Title' ? '/img/frames/m15/regular/m15MaskTitle.png' : parts + 'mask' + name + '.png', name:name}]}));
-	} else {
-		frames.push({name:'Pride Frame', src:folder + 'pride.png', masks:[]});
+}
+
+// ---- Pride frame without a text box ----
+// The type line is at the bottom, right above the Pride border, and the title bar follows the card's colors.
+var PRIDE_TEXTLESS_VERSION = 'prideTextlessBorderless';
+
+// Returns true when `frame` is this option and has been handled.
+function autoPrideTextlessFrame(frame, colors) {
+	if (frame != 'PrideTextless') {
+		return false;
 	}
+	var type = card.text.type.text;
+	if (/planeswalker|battle/i.test(type) || /\bsaga\b/i.test(type) && !/\bcreature\b/i.test(type)) {
+		// these need their abilities: use the normal Pride frames
+		return autoPrideFrame('PrideBorderlessAltColorTitlePrideBorder', colors);
+	}
+	autoPrideTextlessBuild(colors);
+	return true;
+}
+
+async function autoPrideTextlessBuild(colors) {
+	var build = ++ prideTokenBuildCount;
+	var pack = 'PrideTextlessBorderless';
+	var importedFace = autoFrameImport;
+	var previousText = card.text;
+	if (card.version != PRIDE_TEXTLESS_VERSION || autoFramePack != pack) {
+		var changed = card.version != PRIDE_TEXTLESS_VERSION;
+		if (changed) {
+			card.textlessRules = card.text.rules ? card.text.rules.text : (importedFace && savedTextContents.rules || '');
+		}
+		await loadPrideFrameVersion(pack, changed);
+		if (build != prideTokenBuildCount || await prideImportAgain(importedFace, previousText)) {
+			return;
+		}
+	}
+	await applyAutoMargin();
+	if (build != prideTokenBuildCount) {
+		return;
+	}
+	prideFaceText({side:null, modal:null, texts:{}});
+	prideSetTypeWidth(1425);
+
+	var frames = card.frames.filter(frame => frame.name.includes('Extension'));
+	prideAddExtension(frames, 'pride');
+	card.frames = [];
+	document.querySelector('#frame-list').innerHTML = null;
+
+	var type = card.text.type.text;
+	var properties = cardFrameProperties([...colors], card.text.mana.text, type, card.text.pt.text, 'Borderless');
+	prideTokenTopFrames(frames, type, properties, 1675/2100);
+	frames.push({name:'Pride Frame (Pride Border)', src:'/img/frames/m15/borderless/prideTextless/pridePrideBorder.png', masks:[]});
 
 	card.frames = frames;
 	card.frames.reverse();

@@ -16,6 +16,7 @@ This is a fork of [joshbirnholz/cardconjurer](https://github.com/joshbirnholz/ca
 - Eternal Night (MID), Double Feature (DBL), Fang (VOW), ZNR and BFZ Expeditions, and Mystical Archive (STA)
 - Pride versions of the borderless frames, the Expeditions and the Mystical Archive
 - Pride ZNR Expeditions also as a borderless frame, in two versions with less or more stone
+- Pride Borderless (Alt) without a text box, for example for lands: the type line is at the bottom, right above the Pride border
 - Pride Tokens: textless, or with a short text box as soon as the card has rules text. The title shows both colors of two-colored tokens, and the art fills the whole card including the margin.
 
 **Frames to add by hand** (in the frame list of the Frame tab)

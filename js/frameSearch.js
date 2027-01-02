@@ -345,6 +345,7 @@ const frameNames = new Map ([
 	['Pride - Regular', 'PrideRegular'],
 	['Pride - Borderless', 'PrideBorderless'],
 	['Pride - Borderless (Alt)', 'PrideBorderlessAlt'],
+	['Pride - Borderless (Alt) (Textless)', 'PrideTextlessBorderless'],
 	['Pride - Token (Borderless, Short)', 'PrideTokenBorderless'],
 	['Pride - Token (Textless, Borderless)', 'PrideTokenTextlessBorderless'],
 	['Pride - Token (Textless, Borderless (Alt))', 'PrideTokenTextlessBorderlessAlt'],

@@ -6111,7 +6111,7 @@ async function imageLocal(event, destination, otherParams) {
 }
 //Browsers may keep using old copies of the scripts after an update. Raise this number, and the ones in creator/index.html,
 //index.html and globalHTML/header.html, when scripts or styles change
-var scriptVersion = 34;
+var scriptVersion = 35;
 function loadScript(scriptPath) {
 	return new Promise((resolve, reject) => {
 	var script = document.createElement('script');
@@ -6459,6 +6459,9 @@ if (!localStorage.getItem('enableCollectorInfo')) {
 if (/Margin$|^Pride\w+PrideBorder$/.test(localStorage.getItem('autoFrame')) && localStorage.getItem('autoFrameMargin') === null) {
 	localStorage.setItem('autoFrameMargin', 'true');
 	localStorage.setItem('autoFrame', localStorage.getItem('autoFrame').replace(/Margin$/, ''));
+}
+if (localStorage.getItem('autoFrameMargin') === null) {
+	localStorage.setItem('autoFrameMargin', 'false'); //otherwise the next visit would turn it on for the options above
 }
 document.querySelector('#autoFrameMargin').checked = localStorage.getItem('autoFrameMargin') == 'true';
 if (!localStorage.getItem('autoFrame')) {

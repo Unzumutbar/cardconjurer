@@ -2,6 +2,7 @@ loadFramePacks([
 	{name:'Regular', value:'PrideRegular'},
 	{name:'Borderless', value:'PrideBorderless'},
 	{name:'Borderless (Alt)', value:'PrideBorderlessAlt'},
+	{name:'Borderless (Alt) (Textless)', value:'PrideTextlessBorderless'},
 	{name:'Token (Borderless, Short)', value:'PrideTokenBorderless'},
 	{name:'Token (Textless, Borderless)', value:'PrideTokenTextlessBorderless'},
 	{name:'Token (Textless, Borderless (Alt))', value:'PrideTokenTextlessBorderlessAlt'},
