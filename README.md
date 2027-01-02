@@ -9,7 +9,7 @@ This is a fork of [joshbirnholz/cardconjurer](https://github.com/joshbirnholz/ca
 - "Add a 1/8th inch margin" adds a margin for printing to every frame in that list, and removes it again
 - "Frame color" sets the colors by hand, for example for your own tokens. Otherwise they come from the mana cost, the text of lands or, for imported tokens, the import.
 - "Apply frame now" builds the chosen frame again, for example for a saved card
-- Borderless and Borderless (Alt). Borderless (Alt) has its own layouts for Sagas, planeswalkers, battles, Adventures, Prepare, Spree, Station, transforming cards, tokens and emblems.
+- Borderless and Borderless (Alt). Borderless (Alt) has its own layouts for Sagas, planeswalkers, battles, Adventures, Omens, Prepare, Spree, Station, transforming and modal double-faced cards, tokens and emblems.
 - Samurai (NEO), with layouts for Sagas, planeswalkers, battles, Adventures, Prepare and Station
 - Oil Slick (ONE), with layouts for Sagas, Classes and modal double-faced cards
 - Eternal Night (MID), Double Feature (DBL), Fang (VOW), ZNR and BFZ Expeditions, and Mystical Archive (STA)
@@ -27,6 +27,7 @@ This is a fork of [joshbirnholz/cardconjurer](https://github.com/joshbirnholz/ca
 **Art**
 - Paint the art over the frame with a brush or magic wand, or add a cutout
 - Align, flip and fit the art, change its colors, fill empty areas with a blurred copy, and undo changes
+- Lock the artist, so that importing a card or changing the art keeps the name you entered
 
 **Other**
 - Use the same font size for all abilities of a planeswalker

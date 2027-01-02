@@ -337,8 +337,13 @@
 							<select class='input margin-bottom' id='art-index' onchange='changeArtIndex();' aria-label='Select specific card art'></select>
 							<h5 class='margin-bottom padding input-description'>And credit the artist</h5>
 							<div class='input-grid'>
-								<input id='art-artist' type='text' class='input' oninput='artistEdited(this.value);' placeholder='Artist'>
+								<input id='art-artist' type='text' class='input' oninput='artistEdited(this.value); lockArtist();' placeholder='Artist'>
+								<label class='checkbox-container input'>Lock artist
+									<input id='lockArtist' type='checkbox' onchange='lockArtist();'>
+									<span class='checkmark'></span>
+								</label>
 							</div>
+							<h5 class='input-description margin-top'>A locked artist stays when you import a card or change the art (saves between reloads)</h5>
 						</div>
 						<div class='readable-background padding margin-bottom'>
 							<div class='input-grid margin-bottom'>
@@ -736,7 +741,7 @@
 							<div class='padding input-grid'>
 								<input id='info-set' type='text' class='input' oninput='bottomInfoEdited();' placeholder='Set' value='MTG'>
 								<input id='info-language' type='text' class='input' oninput='bottomInfoEdited();' placeholder='Language' value='EN'>
-								<input id='info-artist' type='text' class='input' oninput='artistEdited(this.value);' placeholder='Artist'>
+								<input id='info-artist' type='text' class='input' oninput='artistEdited(this.value); lockArtist();' placeholder='Artist'>
 							</div>
 							<div class='padding input-grid'>
 								<input id='info-year' type='number' class='input' oninput='bottomInfoEdited();' placeholder='0' value='1993'>
@@ -1183,9 +1188,9 @@
 	-->
 
 	</div>
-	<script defer src='/js/autoFrame.js?v=30'></script>
-	<script defer src='/js/cardStorage.js?v=30'></script>
-	<script defer src='/js/creator-23.js?v=30'></script>
-	<script defer src='/js/batch.js?v=30'></script>
-	<script defer src='/js/frameSearch.js?v=30'></script>
+	<script defer src='/js/autoFrame.js?v=32'></script>
+	<script defer src='/js/cardStorage.js?v=32'></script>
+	<script defer src='/js/creator-23.js?v=32'></script>
+	<script defer src='/js/batch.js?v=32'></script>
+	<script defer src='/js/frameSearch.js?v=32'></script>
 <!-- END OF CONTENT -->

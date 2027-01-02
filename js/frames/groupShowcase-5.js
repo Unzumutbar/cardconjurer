@@ -84,6 +84,7 @@ loadFramePacks([
 	{name:'Battle (Borderless (Alt))', value:'BattleBorderless'},
 	{name:'Transforming Saga: Front (Borderless (Alt))', value:'SagaBorderlessDFC'},
 	{name:'Adventure (Borderless (Alt))', value:'AdventureBorderless'},
+	{name:'Omen (Borderless (Alt))', value:'OmenBorderless'},
 	{name:'Prepare (Borderless (Alt))', value:'PrepareBorderless'},
 	{name:'Spree (Borderless (Alt))', value:'SpreeBorderless'},
 	{name:'Fullart', value:'M15ClearTextboxes'},

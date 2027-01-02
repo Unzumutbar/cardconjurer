@@ -130,6 +130,7 @@ const frameNames = new Map ([
 	['Saga (Borderless (Alt))', 'SagaBorderless'],
 	['Saga (Front) (Borderless (Alt))', 'SagaBorderlessDFC'],
 	['Adventure (Borderless (Alt))', 'AdventureBorderless'],
+	['Omen (Borderless (Alt))', 'OmenBorderless'],
 	['Prepare (Borderless (Alt))', 'PrepareBorderless'],
 	['Spree (Borderless (Alt))', 'SpreeBorderless'],
 	['Battle (Borderless (Alt))', 'BattleBorderless'],

@@ -2934,7 +2934,7 @@ function getImportedLocalArt() {
 }
 function loadImportedLocalArt() {
 	uploadArt(importedLocalArt.src, 'autoFit');
-	artistEdited(scryfallCard[importedLocalArt.index].artist || '');
+	importArtist(scryfallCard[importedLocalArt.index].artist || '');
 }
 //Resolves to null if the text isn't the name of an image file in local_art. The ending can be missing if it has a set and number
 async function findLocalArt(text) {
@@ -2960,7 +2960,7 @@ function changeArtIndex() {
 	} else if (artIndexValue != 0 || artIndexValue == '0') {
 		const scryfallCardForArt = scryfallArt[artIndexValue];
 		uploadArt(scryfallCardForArt.image_uris.art_crop, 'autoFit');
-		artistEdited(scryfallCardForArt.artist);
+		importArtist(scryfallCardForArt.artist);
 		if (params.get('mtgpics') != null) {
 			imageURL(`https://www.mtgpics.com/pics/art/${scryfallCardForArt.set.toLowerCase()}/${("00" + scryfallCardForArt.collector_number).slice(-3)}.jpg`, tryMTGPicsArt);
 		}
@@ -4150,6 +4150,18 @@ function artistEdited(value) {
 	document.querySelector('#info-artist').value = value;
 	bottomInfoEdited();
 }
+//The artist of an imported card or art. If the artist is locked, that one is used instead
+function importArtist(value) {
+	artistEdited(localStorage.getItem('lockArtist') || value);
+}
+//Remembers the current artist while it's locked (an empty one doesn't keep an import from filling it in)
+function lockArtist() {
+	if (document.querySelector('#lockArtist').checked) {
+		localStorage.setItem('lockArtist', document.querySelector('#art-artist').value);
+	} else {
+		localStorage.removeItem('lockArtist');
+	}
+}
 function toggleStarDot() {
 	for (var key of Object.keys(card.bottomInfo)) {
 		var text = card.bottomInfo[key].text
@@ -5161,7 +5173,7 @@ function changeCardIndex() {
 	
 		// Add artist info
 		if (cardToImport.artist) {
-			artistEdited(cardToImport.artist);
+			importArtist(cardToImport.artist);
 		}
 	
 		// Handle art loading 
@@ -5249,7 +5261,7 @@ function changeCardIndex() {
 
 		// Add artist info
 		if (cardToImport.artist) {
-			artistEdited(cardToImport.artist);
+			importArtist(cardToImport.artist);
 		}
 
 		// Handle art loading 
@@ -5981,7 +5993,7 @@ async function imageLocal(event, destination, otherParams) {
 }
 //Browsers may keep using old copies of the scripts after an update. Raise this number, and the ones in creator/index.html,
 //index.html and globalHTML/header.html, when scripts or styles change
-var scriptVersion = 30;
+var scriptVersion = 32;
 function loadScript(scriptPath) {
 	return new Promise((resolve, reject) => {
 	var script = document.createElement('script');
@@ -6350,6 +6362,12 @@ if (!localStorage.getItem('autoFit')) {
 }
 document.querySelector('#art-preserve-position').checked = localStorage.getItem('preserveArtPosition') == 'true';
 document.querySelector('#art-wheel-zoom').checked = localStorage.getItem('artWheelZoom') != 'false';
+
+// lock artist (user defaults)
+document.querySelector('#lockArtist').checked = localStorage.getItem('lockArtist') !== null;
+if (localStorage.getItem('lockArtist')) {
+	document.querySelector('#art-artist').value = document.querySelector('#info-artist').value = localStorage.getItem('lockArtist');
+}
 
 // lock set symbol code (user defaults)
 if (!localStorage.getItem('lockSetSymbolCode')) {
