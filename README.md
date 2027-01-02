@@ -7,11 +7,14 @@ This is a fork of [joshbirnholz/cardconjurer](https://github.com/joshbirnholz/ca
 
 **Automatic frames** (choose one under "Automatically update frame", below the tabs)
 - "Add a 1/8th inch margin" adds a margin for printing to every frame in that list, and removes it again
+- "Frame color" sets the colors by hand, for example for your own tokens. Otherwise they come from the mana cost, the text of lands or, for imported tokens, the import.
+- "Apply frame now" builds the chosen frame again, for example for a saved card
 - Borderless and Borderless (Alt). Borderless (Alt) has its own layouts for Sagas, planeswalkers, battles, Adventures, Prepare, Spree, Station, transforming cards, tokens and emblems.
 - Samurai (NEO), with layouts for Sagas, planeswalkers, battles, Adventures, Prepare and Station
 - Oil Slick (ONE), with layouts for Sagas, Classes and modal double-faced cards
 - Eternal Night (MID), Double Feature (DBL), Fang (VOW), ZNR and BFZ Expeditions, and Mystical Archive (STA)
 - Pride versions of the borderless frames, the Expeditions and the Mystical Archive
+- Pride ZNR Expeditions also as a borderless frame, in two versions with less or more stone
 
 **Frames to add by hand** (in the frame list of the Frame tab)
 - Oil Slick Basic (ONE), under Custom > Showcase Frame Variants: full-art basic lands in the style of the Edge of Eternities basics, with the colors and the flat black bottom of the Oil Slick frames. Includes multicolored, colorless and land versions.
@@ -27,6 +30,7 @@ This is a fork of [joshbirnholz/cardconjurer](https://github.com/joshbirnholz/ca
 
 **Other**
 - Use the same font size for all abilities of a planeswalker
+- Search your saved cards, and sort them by name or by last saved
 - Cards are saved in a larger storage than the previous 5MB, and images can be kept as files
 
 ### Known limits
